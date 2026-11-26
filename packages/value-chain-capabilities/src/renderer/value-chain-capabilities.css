@@ -1,0 +1,826 @@
+/* ==========================================================================
+   Value Chain & Capabilities — Agile Infographics Library
+   Colours come only from --vcc-* variables (see theme.ts); each stage sets
+   --stage / --stage-fg. Sizes are in em, so the infographic scales with
+   --vcc-scale. Responsive rules use container queries on the component itself,
+   so it adapts to the space it is given, not to the window.
+   ========================================================================== */
+
+.vcc {
+  --tip: 1.05em;
+  --ext: calc(var(--vcc-gap, 0.7rem) + var(--tip) - 0.32em);
+  container: vcc / inline-size;
+  position: relative;
+  padding: clamp(1rem, 3vw, 2rem);
+  border-radius: calc(var(--vcc-radius, 0.65rem) + 0.35rem);
+  background: var(--vcc-background);
+  color: var(--vcc-text);
+  font-family: var(--vcc-font);
+  font-size: calc(1rem * var(--vcc-scale, 1));
+  -webkit-font-smoothing: antialiased;
+}
+
+.vcc *,
+.vcc *::before,
+.vcc *::after {
+  box-sizing: border-box;
+}
+
+.vcc :is(h2, h3, h4, p, ol, ul, dl, dd) {
+  margin: 0;
+}
+
+.vcc :is(ol, ul) {
+  padding: 0;
+  list-style: none;
+}
+
+.vcc-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.vcc-invalid {
+  border: 1px dashed currentColor;
+}
+
+.vcc :is(.vcc-select, .vcc-layout-btn, .vcc-link):focus-visible {
+  outline: 2px solid var(--vcc-focus);
+  outline-offset: 2px;
+}
+
+.vcc-stage .vcc-select:focus-visible {
+  outline-color: currentColor;
+  outline-offset: 3px;
+}
+
+/* ---------- Heading: title with its accent rule, introduction | layout buttons ---------- */
+.vcc-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.9em 1.5em;
+  margin-bottom: 1.4em;
+}
+
+.vcc-head-text {
+  display: grid;
+  flex: 1 1 26em;
+  gap: 0.45em;
+  min-width: 0;
+}
+
+.vcc-kicker {
+  color: var(--vcc-accent);
+  font-size: 0.74em;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.vcc-title {
+  color: var(--vcc-heading);
+  font-size: 1.5em;
+  font-weight: var(--vcc-title-weight, 700);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.vcc-rule {
+  display: block;
+  width: 4.6em;
+  height: 0.26em;
+  margin: 0.1em 0 0.35em;
+  border-radius: 0.1em;
+  background: var(--vcc-rule);
+}
+
+.vcc-subtitle {
+  max-width: 72em;
+  color: var(--vcc-subtitle);
+  font-size: 0.98em;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.vcc-layouts {
+  display: inline-flex;
+  flex: none;
+  gap: 0.3em;
+  padding: 0.25em;
+  border: 1px solid var(--vcc-surface-border);
+  border-radius: 0.7em;
+  background: var(--vcc-surface);
+}
+
+.vcc-layout-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  min-height: 2.2em;
+  padding: 0.35em 0.8em;
+  border: 1px solid transparent;
+  border-radius: 0.5em;
+  background: transparent;
+  color: var(--vcc-text);
+  font: inherit;
+  font-size: 0.84em;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.vcc-layout-btn svg {
+  width: 1.15em;
+  height: 1.15em;
+  fill: currentColor;
+}
+
+.vcc-layout-btn:hover {
+  border-color: var(--vcc-surface-border);
+  color: var(--vcc-card-title);
+}
+
+.vcc-layout-btn[aria-pressed="true"] {
+  background: var(--vcc-header);
+  color: var(--vcc-header-text);
+}
+
+/* Layout changes fade in rather than jump. */
+.vcc-body {
+  min-width: 0;
+  animation: vcc-in 0.18s ease-out;
+}
+
+@keyframes vcc-in {
+  from {
+    opacity: 0.35;
+  }
+}
+
+/* ---------- Shared: row headers ---------- */
+.vcc-rowhead {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45em;
+  min-width: 0;
+  padding: 0.5em 0.6em;
+  border-radius: 0.3em;
+  background: var(--vcc-header);
+  color: var(--vcc-header-text);
+  font-size: 0.95em;
+  font-weight: 750;
+  line-height: 1.15;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.vcc-rowhead-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.5em;
+  height: 1.5em;
+}
+
+.vcc-rowhead-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.vcc-rowhead-icon.is-large {
+  width: 2.6em;
+  height: 2.6em;
+}
+
+.vcc-rowhead-caps {
+  flex-direction: column;
+  border-radius: var(--vcc-radius);
+}
+
+/* ---------- Shared: stage ---------- */
+.vcc-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.55em;
+  min-width: 0;
+  min-height: 4.1em;
+  background: var(--stage);
+  color: var(--stage-fg);
+  cursor: default;
+  transition: opacity 0.15s ease;
+}
+
+.vcc-stage-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.75em;
+  height: 1.75em;
+}
+
+.vcc-stage-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.vcc-stage-no {
+  flex: none;
+  font-size: 0.78em;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  opacity: 0.85;
+}
+
+.vcc-stage-text {
+  display: grid;
+  flex: 1;
+  gap: 0.25em;
+  min-width: 0;
+}
+
+/* Long words hyphenate at proper points; only an unbreakable string falls back to breaking anywhere. */
+.vcc-stage-title {
+  color: inherit;
+  font-size: 0.82em;
+  font-weight: var(--vcc-title-weight, 700);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+.vcc-short-title {
+  display: none;
+}
+
+.vcc-stage-desc {
+  font-size: 0.74em;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.vcc-select {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+/* Selected stage: a bar in its label colour (an outline would be cut off by the chevron shape). */
+.vcc-stage.is-selected::after {
+  content: "";
+  position: absolute;
+  right: calc(var(--tip) + 0.4em);
+  bottom: 0.32em;
+  left: calc(var(--tip) + 0.4em);
+  height: 0.2em;
+  border-radius: 0.1em;
+  background: currentColor;
+}
+
+.vcc-h .vcc-stage.is-selected:not(.is-row-end)::after {
+  right: calc(var(--ext) + var(--tip) + 0.2em);
+}
+
+.vcc-v-stage.is-selected::after {
+  top: calc(var(--tip) + 0.3em);
+  right: auto;
+  bottom: calc(var(--tip) + 0.3em);
+  left: 0.35em;
+  width: 0.22em;
+  height: auto;
+}
+
+.vcc-stage.is-dimmed,
+.vcc-card.is-dimmed {
+  opacity: 0.42;
+}
+
+/* ---------- Shared: capability card ---------- */
+.vcc-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4em;
+  min-width: 0;
+  padding: 0.75em 0.85em 0.85em;
+  border-radius: var(--vcc-radius);
+  background: var(--vcc-surface);
+  color: var(--vcc-text);
+  transition: opacity 0.15s ease;
+}
+
+.vcc[data-cards="column"] .vcc-card.is-first,
+.vcc[data-cards="accent"] .vcc-card {
+  border-top: 0.3em solid var(--stage);
+}
+
+.vcc[data-cards="filled"] .vcc-card {
+  background: color-mix(in srgb, var(--stage) 9%, var(--vcc-surface));
+}
+
+.vcc[data-cards="outline"] .vcc-card {
+  border: 1px solid color-mix(in srgb, var(--stage) 55%, var(--vcc-surface-border));
+  background: transparent;
+}
+
+.vcc-card.is-selected {
+  outline: 2px solid var(--vcc-selected);
+  outline-offset: 2px;
+}
+
+.vcc-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45em;
+}
+
+.vcc-card-icon {
+  display: grid;
+  place-items: center;
+  width: 1.5em;
+  height: 1.5em;
+  color: var(--stage);
+}
+
+.vcc[data-scheme="dark"] .vcc-card-icon {
+  color: var(--vcc-card-title);
+}
+
+.vcc-card-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.vcc-code {
+  padding: 0.05em 0.45em;
+  border: 1px solid var(--vcc-surface-border);
+  border-radius: 0.35em;
+  color: var(--vcc-text-muted);
+  font-size: 0.68em;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.vcc-card-title {
+  color: var(--vcc-card-title);
+  font-size: 0.82em;
+  font-weight: var(--vcc-title-weight, 700);
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.vcc-card-desc {
+  color: var(--vcc-text);
+  font-size: 0.74em;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.vcc-details {
+  display: grid;
+  gap: 0.35em;
+  margin-top: auto;
+  padding-top: 0.3em;
+  font-size: 0.7em;
+}
+
+.vcc-chips,
+.vcc-tags,
+.vcc-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3em 0.4em;
+}
+
+.vcc-chip,
+.vcc-tag {
+  padding: 0.1em 0.55em;
+  border-radius: 999px;
+  font-weight: 700;
+}
+
+.vcc-category {
+  border: 1px solid var(--vcc-surface-border);
+  color: var(--vcc-card-title);
+}
+
+.vcc-status {
+  border: 1px solid currentColor;
+  color: var(--vcc-accent);
+}
+
+.vcc-status[data-status="established"],
+.vcc-status[data-status="developing"] {
+  color: var(--vcc-text);
+}
+
+/* Opaque tint, with the strongest card ink, so tags stay well above 4.5:1. */
+.vcc-tag {
+  background: color-mix(in srgb, var(--vcc-card-title) 9%, var(--vcc-surface));
+  color: var(--vcc-card-title);
+  font-weight: 600;
+}
+
+.vcc-chips > *,
+.vcc-tags > * {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.vcc-tags.is-on-stage {
+  margin-top: 0.2em;
+  font-size: 0.68em;
+}
+
+/* On a stage colour: outlined, so the label keeps the stage's own text contrast. */
+.vcc-tags.is-on-stage .vcc-tag {
+  border: 1px solid currentColor;
+  background: transparent;
+  color: inherit;
+}
+
+.vcc-owner {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  color: var(--vcc-text);
+}
+
+.vcc-owner svg {
+  width: 1.2em;
+  height: 1.2em;
+}
+
+.vcc-meta {
+  display: grid;
+  gap: 0.15em;
+}
+
+.vcc-meta div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.4em;
+}
+
+.vcc-meta dt {
+  color: var(--vcc-text-muted);
+  font-weight: 700;
+}
+
+.vcc-meta dt::after {
+  content: ":";
+}
+
+.vcc-meta dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.vcc-link {
+  color: var(--vcc-accent);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.vcc-empty {
+  display: grid;
+  place-items: center;
+  min-height: 4.5em;
+  padding: 0.75em;
+  border: 1.5px dashed var(--vcc-empty);
+  border-radius: var(--vcc-radius);
+  color: var(--vcc-text-muted);
+  font-size: 0.78em;
+  font-style: italic;
+  text-align: center;
+}
+
+/* ==========================================================================
+   Horizontal layout: chevron row, then capabilities aligned in rows beneath.
+   Cards are placed on an explicit grid, so card N of every stage shares a row.
+   ========================================================================== */
+.vcc-h {
+  display: grid;
+  gap: var(--vcc-gap) var(--vcc-gap);
+  align-items: stretch;
+  min-width: 0;
+}
+
+.vcc-h .vcc-col {
+  display: contents;
+}
+
+.vcc-h .vcc-stage {
+  gap: 0.45em;
+  margin-bottom: 0.25em;
+  padding: 0.55em calc(var(--tip) + 0.35em) 0.55em calc(var(--tip) + 0.55em);
+}
+
+/* Interlocking chevrons: each one reaches into the notch of the next. */
+.vcc-h[data-wrapped] .vcc-stage {
+  margin-top: 0.4em;
+}
+
+.vcc[data-shape="chevron"] .vcc-h .vcc-stage {
+  clip-path: polygon(0 0, calc(100% - var(--tip)) 0, 100% 50%, calc(100% - var(--tip)) 100%, 0 100%, var(--tip) 50%);
+}
+
+.vcc[data-shape="chevron"] .vcc-h .vcc-stage:not(.is-row-end) {
+  margin-right: calc(-1 * var(--ext));
+  padding-right: calc(var(--ext) + var(--tip) + 0.2em);
+}
+
+/* The first stage of a row starts flat, unless the row header arrow leads into it. */
+.vcc[data-shape="chevron"] .vcc-h .vcc-stage.is-row-start:not([data-headed]) {
+  clip-path: polygon(0 0, calc(100% - var(--tip)) 0, 100% 50%, calc(100% - var(--tip)) 100%, 0 100%);
+  padding-left: 0.8em;
+}
+
+.vcc[data-shape="block"] .vcc-h .vcc-stage {
+  padding: 0.55em 0.8em;
+  border-radius: var(--vcc-radius);
+}
+
+.vcc-h .vcc-rowhead-stages {
+  margin-bottom: 0.25em;
+}
+
+.vcc[data-shape="chevron"] .vcc-h .vcc-rowhead-stages {
+  z-index: 0;
+  margin-right: calc(-1 * var(--ext));
+  padding-right: calc(var(--ext) + var(--tip) + 0.1em);
+  border-radius: 0.3em 0 0 0.3em;
+  clip-path: polygon(0 0, calc(100% - var(--tip)) 0, 100% 50%, calc(100% - var(--tip)) 100%, 0 100%);
+}
+
+.vcc-hdesc {
+  min-width: 0;
+  padding: 0 0.35em;
+  color: var(--vcc-text);
+}
+
+.vcc-h .vcc-add-slot,
+.vcc-h .vcc-empty {
+  min-width: 0;
+}
+
+/* Tight columns: the short label replaces the full title visually (screen readers keep the full title). */
+@container vcc (max-width: 44em) {
+  .vcc-h .vcc-select:has(.vcc-short-title) .vcc-full-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .vcc-h .vcc-short-title {
+    display: inline;
+  }
+
+  .vcc-h .vcc-stage-icon {
+    width: 1.4em;
+    height: 1.4em;
+  }
+}
+
+/* ==========================================================================
+   Vertical layout: a top-to-bottom chain of stages, each with its capabilities
+   grouped beside it.
+   ========================================================================== */
+.vcc-v {
+  --stage-w: 15em;
+  display: grid;
+  gap: var(--vcc-gap);
+  min-width: 0;
+}
+
+.vcc-v-heads {
+  display: grid;
+  grid-template-columns: var(--stage-w) minmax(0, 1fr);
+  gap: var(--vcc-gap);
+}
+
+.vcc-v-heads .vcc-rowhead {
+  justify-content: flex-start;
+  min-height: 2.5em;
+  padding: 0.4em 0.85em;
+  font-size: 0.88em;
+}
+
+.vcc-v-heads .vcc-rowhead-caps {
+  flex-direction: row;
+  border-radius: 0.3em;
+}
+
+.vcc-v-list {
+  display: grid;
+  gap: var(--vcc-gap);
+  min-width: 0;
+}
+
+.vcc-v-row {
+  display: grid;
+  grid-template-columns: var(--stage-w) minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  gap: 0 var(--vcc-gap);
+  min-width: 0;
+}
+
+.vcc-v-stage {
+  z-index: 1;
+  grid-row: 1 / span 2;
+  grid-column: 1;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: flex-start;
+  min-height: 6.5em;
+  padding: 0.9em 1em 0.9em 1.05em;
+}
+
+.vcc-v-row:not(:has(> .vcc-stage-tools)) .vcc-v-caps {
+  grid-row: 1 / span 2;
+}
+
+.vcc-v-row > .vcc-stage-tools {
+  grid-row: 1;
+  grid-column: 2;
+}
+
+.vcc-v-caps {
+  grid-column: 2;
+  grid-row: 2;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(13em, 100%), 1fr));
+  align-content: start;
+  gap: var(--vcc-gap);
+  min-width: 0;
+}
+
+.vcc-v .vcc-stage-text {
+  flex-basis: 100%;
+}
+
+.vcc-v .vcc-stage-title {
+  font-size: 0.92em;
+}
+
+.vcc-v-count {
+  margin-top: auto;
+  padding-top: 0.35em;
+  font-size: 0.7em;
+  font-weight: 700;
+  opacity: 0.88;
+}
+
+/* Downward chevrons: each stage points into the notch of the next one. */
+.vcc[data-shape="chevron"] .vcc-v-stage {
+  padding-top: calc(var(--tip) + 0.55em);
+  padding-bottom: calc(var(--tip) + 0.5em);
+  clip-path: polygon(0 0, 50% var(--tip), 100% 0, 100% calc(100% - var(--tip)), 50% 100%, 0 calc(100% - var(--tip)));
+}
+
+.vcc[data-shape="chevron"] .vcc-v-stage.is-first {
+  padding-top: 0.9em;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--tip)), 50% 100%, 0 calc(100% - var(--tip)));
+}
+
+.vcc[data-shape="chevron"] .vcc-v-stage:not(.is-last) {
+  margin-bottom: calc(-1 * var(--ext));
+  padding-bottom: calc(var(--ext) + var(--tip) + 0.5em);
+}
+
+.vcc[data-shape="block"] .vcc-v-stage {
+  border-radius: var(--vcc-radius);
+}
+
+/* List arrangement: one capability per line, title beside its description. */
+.vcc-v[data-cards="list"] .vcc-v-caps {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.vcc-v[data-cards="list"] .vcc-card {
+  display: grid;
+  grid-template-columns: minmax(0, 15em) minmax(0, 1fr);
+  align-items: start;
+  gap: 0.3em 1em;
+}
+
+.vcc-v[data-cards="list"] .vcc-card > :not(.vcc-card-title, .vcc-card-desc, .vcc-card-top) {
+  grid-column: 1 / -1;
+}
+
+.vcc-v[data-cards="list"] .vcc-card-top {
+  justify-content: flex-start;
+  grid-column: 1;
+}
+
+.vcc-v[data-cards="list"] .vcc-card-title {
+  grid-column: 1;
+  text-align: left;
+}
+
+.vcc-v[data-cards="list"] .vcc-card-desc {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+/* Narrow: each stage spans the width, its capabilities hang beneath it on a spine in the stage colour. */
+@container vcc (max-width: 40em) {
+  .vcc-v-heads {
+    display: none;
+  }
+
+  .vcc-v-row {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    gap: 0.45em;
+  }
+
+  .vcc-v-stage,
+  .vcc-v-row > .vcc-stage-tools,
+  .vcc-v-row .vcc-v-caps,
+  .vcc-v-row:not(:has(> .vcc-stage-tools)) .vcc-v-caps {
+    grid-column: 1;
+    grid-row: auto;
+  }
+
+  .vcc[data-shape="chevron"] .vcc-v-stage:not(.is-last) {
+    margin-bottom: 0;
+    padding-bottom: calc(var(--tip) + 0.5em);
+  }
+
+  .vcc[data-shape="chevron"] .vcc-v-stage,
+  .vcc[data-shape="chevron"] .vcc-v-stage.is-first {
+    padding-top: 0.8em;
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--tip)), 50% 100%, 0 calc(100% - var(--tip)));
+  }
+
+  .vcc-v-stage {
+    min-height: 0;
+  }
+
+  .vcc-v-caps {
+    margin-left: 0.5em;
+    padding-left: 0.75em;
+    border-left: 0.22em solid var(--stage);
+  }
+
+  .vcc-v[data-cards="list"] .vcc-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .vcc-v[data-cards="list"] .vcc-card-desc {
+    grid-column: 1;
+    grid-row: auto;
+  }
+
+  .vcc-layouts {
+    flex: 1 1 100%;
+  }
+
+  .vcc-layout-btn {
+    flex: 1;
+    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vcc-body {
+    animation: none;
+  }
+
+  .vcc-stage,
+  .vcc-card {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .vcc-stage,
+  .vcc-rowhead {
+    border: 1px solid CanvasText;
+  }
+}

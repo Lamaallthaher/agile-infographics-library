@@ -1,0 +1,589 @@
+/* ==========================================================================
+   Value Chain & Capabilities editor — in-place editing on top of the renderer.
+   Colours: --vcce-* / --ed-* variables derived from the active theme.
+   ========================================================================== */
+
+.vcce {
+  display: grid;
+  gap: 0.9rem;
+  padding: clamp(0.6rem, 2vw, 1.1rem);
+  border-radius: 1.3rem;
+  background: var(--vcce-bg);
+  color: var(--vcce-text);
+  font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+}
+
+.vcce *,
+.vcce *::before,
+.vcce *::after {
+  box-sizing: border-box;
+}
+
+.vcce > .vcc {
+  min-width: 0;
+}
+
+.vcce-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.vcce svg {
+  flex: none;
+}
+
+/* ---------- Toolbar, toast ---------- */
+.vcce-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1.4rem;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--vcce-border);
+  border-radius: 0.9rem;
+  background: var(--vcce-panel);
+}
+
+.vcce-toolbar-end,
+.vcce-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.vcce-count,
+.vcce-muted {
+  color: var(--vcce-muted);
+  font-size: 0.84rem;
+}
+
+.vcce-count strong {
+  color: var(--vcce-heading);
+}
+
+.vcce-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--vcce-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.vcce-saved.is-error,
+.vcce .te-link.is-armed {
+  color: #b45309;
+}
+
+.vcce[data-scheme="dark"] .vcce-saved.is-error,
+.vcce[data-scheme="dark"] .te-link.is-armed {
+  color: #ffb36b;
+}
+
+.vcce-toast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--vcce-border);
+  border-radius: 0.65rem;
+  background: var(--vcce-panel);
+  font-size: 0.86rem;
+}
+
+.vcce-saved svg,
+.vcce-tools svg,
+.vcce-add svg,
+.vcce-btn svg {
+  width: 0.85rem;
+  height: 0.85rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.vcce-hint-panel {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px dashed var(--vcce-border);
+  border-radius: 0.9rem;
+  color: var(--vcce-muted);
+  font-size: 0.86rem;
+}
+
+/* ---------- Inline fields inside the infographic ---------- */
+.vcc.is-editable .vcc-card:not(:hover):not(:focus-within):not(.is-selected) .is-empty,
+.vcc.is-editable .vcc-head:not(:hover):not(:focus-within) .is-empty,
+.vcc.is-editable .vcc-hdesc:not(:hover):not(:focus-within) .is-empty {
+  opacity: 0.55;
+}
+
+.vcc.is-editable .vcc-stage,
+.vcc.is-editable .vcc-card {
+  cursor: pointer;
+}
+
+.ed-scope .vcc-stage .te-field,
+.ed-scope .vcc-rowhead .te-field {
+  width: 100%;
+  margin: 0;
+  padding-inline: 0.15em;
+}
+
+.ed-scope .vcc-rowhead .te-field {
+  text-align: center;
+}
+
+.ed-scope .vcc-v-heads .vcc-rowhead .te-field {
+  text-align: left;
+}
+
+.ed-scope :is(.vcc-stage, .vcc-rowhead) .te-field:focus,
+.ed-scope :is(.vcc-stage, .vcc-rowhead) .te-field:hover {
+  border-color: currentColor;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.ed-scope :is(.vcc-stage, .vcc-rowhead) .te-field::placeholder {
+  color: currentColor;
+  opacity: 0.7;
+}
+
+.ed-scope .vcc-card-title.te-field {
+  text-align: center;
+}
+
+.vcc.is-editable .vcc-card {
+  padding-top: 2.4em;
+}
+
+.vcc.is-editable .vcc-h .vcc-stage {
+  min-height: 4.6em;
+}
+
+/* ---------- Stage and card tools ---------- */
+.vcc-stage-tools {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-width: 0;
+}
+
+.vcc-v-row > .vcc-stage-tools {
+  justify-content: flex-start;
+  padding-bottom: 0.4rem;
+}
+
+.vcce-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.2rem;
+}
+
+.vcce-card-tools {
+  position: absolute;
+  top: 0.45em;
+  right: 0.45em;
+  left: 0.45em;
+  z-index: 2;
+  justify-content: flex-end;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.vcc-card:hover > .vcce-card-tools,
+.vcc-card:focus-within > .vcce-card-tools,
+.vcc-card.is-selected > .vcce-card-tools {
+  opacity: 1;
+}
+
+.vcce-tools button {
+  display: grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  padding: 0;
+  border: 1px solid var(--vcce-border);
+  border-radius: 0.45rem;
+  background: var(--vcce-panel);
+  color: var(--vcce-muted);
+  cursor: pointer;
+}
+
+.vcce-tools button:hover:not(:disabled) {
+  border-color: var(--vcce-accent);
+  color: var(--vcce-text);
+}
+
+.vcce-tools button.is-danger:hover:not(:disabled) {
+  border-color: #b91c1c;
+  color: #b91c1c;
+}
+
+.vcce[data-scheme="dark"] .vcce-tools button.is-danger:hover:not(:disabled) {
+  border-color: #ff9b9b;
+  color: #ff9b9b;
+}
+
+.vcce-tools button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.vcce-tools button:focus-visible,
+.vcce-add:focus-visible,
+.vcce-btn:focus-visible,
+.vcce-segmented button:focus-visible,
+.vcce-details summary:focus-visible {
+  outline: 2px solid var(--ed-focus);
+  outline-offset: 2px;
+}
+
+.vcce-add,
+.vcce-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 2.3rem;
+  padding: 0.35rem 0.9rem;
+  border: 1px dashed var(--vcce-border);
+  border-radius: 0.65rem;
+  background: transparent;
+  color: var(--vcce-accent);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.vcce-btn {
+  border-style: solid;
+}
+
+.vcc-add-slot .vcce-add {
+  width: 100%;
+  min-height: 3.2rem;
+  white-space: normal;
+}
+
+.vcce-add:hover:not(:disabled),
+.vcce-btn:hover:not(:disabled) {
+  border-style: solid;
+  border-color: var(--vcce-accent);
+}
+
+.vcce-add:disabled,
+.vcce-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ---------- Panels ---------- */
+.vcce-panel {
+  display: grid;
+  gap: 0.9rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--vcce-border);
+  border-radius: 1rem;
+  background: var(--vcce-panel);
+}
+
+.vcce-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.4rem 1rem;
+}
+
+.vcce-panel-head h3 {
+  margin: 0;
+  color: var(--vcce-heading);
+  font-size: 1rem;
+}
+
+.vcce-name {
+  color: var(--vcce-accent);
+}
+
+.vcce-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+  gap: 0.9rem 1.4rem;
+}
+
+.vcce-grid-top,
+.vcce-grid-wide {
+  margin-top: 0.8rem;
+}
+
+.vcce-grid-wide {
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+}
+
+.vcce-field {
+  display: grid;
+  align-content: start;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.vcce-field-wide {
+  grid-column: 1 / -1;
+}
+
+.vcce-field-label {
+  color: var(--vcce-muted);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.vcce-field .te-theme {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.vcce-segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.vcce-segmented button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--vcce-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--vcce-text);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.vcce-segmented button[aria-pressed="true"] {
+  border-color: var(--vcce-accent);
+  box-shadow: inset 0 0 0 1px var(--vcce-accent);
+  color: var(--vcce-heading);
+}
+
+.vcce-dot {
+  width: 0.85rem;
+  height: 0.85rem;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--vcce-border);
+}
+
+.vcce-color {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  border: 1px solid var(--vcce-border);
+  border-radius: 0.45rem;
+  background: var(--vcce-panel);
+  cursor: pointer;
+}
+
+.vcce-color:focus-within {
+  outline: 2px solid var(--ed-focus);
+  outline-offset: 1px;
+}
+
+.vcce-swatch {
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--vcce-border);
+}
+
+.vcce-color input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.vcce-input,
+.vcce-code {
+  width: 100%;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--vcce-border);
+  border-radius: 0.5rem;
+  background: var(--vcce-panel);
+  color: var(--vcce-text);
+  font: inherit;
+  font-size: 0.86rem;
+}
+
+.vcce-lines {
+  resize: vertical;
+}
+
+.vcce-input:focus,
+.vcce-code:focus {
+  outline: none;
+  border-color: var(--vcce-accent);
+  box-shadow: 0 0 0 1px var(--vcce-accent);
+}
+
+.vcce-input.is-invalid {
+  border-color: #b91c1c;
+}
+
+.vcce .te-hint-error {
+  color: #b91c1c;
+}
+
+.vcce[data-scheme="dark"] .vcce-input.is-invalid {
+  border-color: #ff9b9b;
+}
+
+.vcce[data-scheme="dark"] .te-hint-error {
+  color: #ff9b9b;
+}
+
+.vcce-code {
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.vcce-icon-wrap {
+  display: grid;
+  place-items: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  border: 1px solid var(--vcce-border);
+  border-radius: 50%;
+}
+
+.vcce-icon-wrap.is-empty {
+  border-style: dashed;
+  opacity: 0.6;
+}
+
+.vcce-icon-wrap .te-icon-picker,
+.vcce-icon-button {
+  width: 100%;
+  height: 100%;
+}
+
+.vcce-icon-button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--vcce-text);
+}
+
+.vcce-icon-button > svg {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+
+.vcce-details summary {
+  color: var(--vcce-heading);
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.vcce-badge {
+  margin-left: 0.5rem;
+  padding: 0.05rem 0.5rem;
+  border: 1px solid var(--vcce-accent);
+  border-radius: 999px;
+  color: var(--vcce-accent);
+  font-size: 0.7rem;
+}
+
+.vcce-overrides {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr));
+  gap: 0.45rem 1rem;
+  margin-top: 0.6rem;
+}
+
+.vcce-override {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.84rem;
+}
+
+.vcce-override-name {
+  flex: 1;
+}
+
+.vcce-override.is-custom .vcce-override-name {
+  color: var(--vcce-heading);
+  font-weight: 700;
+}
+
+.vcce-report {
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.6rem;
+  background: var(--vcce-bg);
+  color: var(--vcce-text);
+  font-size: 0.82rem;
+}
+
+.vcce-report:empty {
+  display: none;
+}
+
+.vcce-report.has-warnings {
+  box-shadow: inset 3px 0 0 #d97706;
+}
+
+.vcce-report.is-ok {
+  box-shadow: inset 3px 0 0 var(--vcce-accent);
+}
+
+.vcce-report ul {
+  margin: 0.3rem 0 0;
+  padding-left: 1.2rem;
+}
+
+.vcce-report p {
+  margin: 0;
+}
+
+@media (hover: none) {
+  .vcce-card-tools {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vcce-card-tools {
+    transition: none;
+  }
+}

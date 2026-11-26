@@ -3,8 +3,10 @@ import { EcosystemMapEditor } from "@agile-infographics/ecosystem-map";
 import { DEFAULT_METHODOLOGY, MethodologyFlowEditor } from "@agile-infographics/methodology-flow";
 import { ProcessArchitectureEditor } from "@agile-infographics/process-architecture";
 import { DEFAULT_TOM, TomWheelEditor, paletteToWheelTheme, useThemeColor } from "@agile-infographics/tom-wheel";
+import { ValueChainCapabilitiesEditor } from "@agile-infographics/value-chain-capabilities";
 import { ECOSYSTEM_EXAMPLES } from "./ecosystem-examples";
 import { PROCESS_EXAMPLE } from "./process-examples";
+import { VALUE_CHAIN_EXAMPLE } from "./value-chain-examples";
 import "./gallery.css";
 
 /** Local Storage key for the prototype's TOM wheel. Use a different key per project. */
@@ -17,6 +19,8 @@ const METHODOLOGY_KEY = "agile-infographics.methodology-flow.v1";
 const ecosystemKey = (example: string) => `agile-infographics.ecosystem-map.${example}.v1`;
 /** Local Storage key for the Process Architecture example (appearance: `${key}.appearance`). */
 const PROCESS_KEY = "agile-infographics.process-architecture.v1";
+/** Local Storage key for the Value Chain & Capabilities example (appearance: `${key}.appearance`). */
+const VALUE_CHAIN_KEY = "agile-infographics.value-chain-capabilities.v1";
 
 /** The library's components. Each has its own page: #/<slug>. */
 const COMPONENTS = [
@@ -24,6 +28,7 @@ const COMPONENTS = [
   { slug: "methodology-flow", label: "Methodology Flow", asset: "02" },
   { slug: "ecosystem-map", label: "Ecosystem Map", asset: "03" },
   { slug: "process-architecture", label: "Process Architecture", asset: "04" },
+  { slug: "value-chain-capabilities", label: "Value Chain & Capabilities", asset: "05" },
 ] as const;
 type Slug = (typeof COMPONENTS)[number]["slug"];
 
@@ -98,6 +103,8 @@ export function Gallery() {
           <EcosystemPage />
         ) : slug === "process-architecture" ? (
           <ProcessPage />
+        ) : slug === "value-chain-capabilities" ? (
+          <ValueChainPage />
         ) : (
           <TomPage />
         )}
@@ -234,6 +241,52 @@ function ProcessPage() {
           <>
             <li><kbd>Click</kbd> a group, then a process, to drill down</li>
             <li><kbd>←</kbd> <kbd>→</kbd> move between items, <kbd>Esc</kbd> goes up one level</li>
+          </>
+        )}
+      </ul>
+    </>
+  );
+}
+
+/** The Value Chain & Capabilities page: the six-stage example, editable or in display mode. */
+function ValueChainPage() {
+  const [view, setView] = useState<"edit" | "display">("edit");
+  return (
+    <>
+      <section className="gl-intro">
+        <p className="gl-kicker">Asset 05</p>
+        <h1 className="gl-title">Value Chain &amp; Capabilities</h1>
+        <p className="gl-lede">
+          The stages through which an organisation delivers value, as connected chevrons, with the capabilities each stage
+          requires. Any number of stages and capabilities, in a horizontal or a vertical layout.
+        </p>
+      </section>
+      <div className="gl-switcher">
+        <p className="gl-example-desc">Sample data: a fictional home-energy company with six stages.</p>
+        <div className="gl-view" role="group" aria-label="Mode">
+          <button type="button" aria-pressed={view === "edit"} onClick={() => setView("edit")}>
+            Edit
+          </button>
+          <button type="button" aria-pressed={view === "display"} onClick={() => setView("display")}>
+            Display
+          </button>
+        </div>
+      </div>
+      <ValueChainCapabilitiesEditor defaultData={VALUE_CHAIN_EXAMPLE} storageKey={VALUE_CHAIN_KEY} readOnly={view === "display"} />
+      <ul className="gl-tips" aria-label="How to interact">
+        <li>
+          <kbd>Horizontal</kbd> / <kbd>Vertical</kbd> beside the title switch the layout
+        </li>
+        {view === "edit" ? (
+          <>
+            <li><kbd>Click</kbd> any title or description to edit it</li>
+            <li>Select a stage or capability for its <kbd>icon</kbd>, <kbd>colour</kbd> and details</li>
+            <li>Hover a capability to <kbd>move</kbd> it, even to another stage; <kbd>Undo</kbd> reverts any change</li>
+          </>
+        ) : (
+          <>
+            <li><kbd>Click</kbd> a stage or capability to highlight it</li>
+            <li><kbd>←</kbd> <kbd>→</kbd> move between items, <kbd>Esc</kbd> clears the selection</li>
           </>
         )}
       </ul>

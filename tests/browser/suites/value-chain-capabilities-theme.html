@@ -1,0 +1,204 @@
+<!doctype html><html><body style="margin:0;background:#fff">
+<iframe id="f" style="border:0;width:1400px;height:900px"></iframe>
+<pre id="out" style="font:13px monospace;white-space:pre-wrap">waiting</pre>
+<script>
+// Value Chain & Capabilities appearance: default light theme, WCAG contrast across every preset in
+// light and dark schemes (including every stage colour), stage colour overrides, uniform colouring,
+// secondary colour, card styles, stage shapes, corners, spacing, typography, content options
+// (icons, descriptions, details, row headers, numbers), layout-specific options, advanced colour
+// overrides with warnings, persistence, Reset appearance, and appearance never touching the data.
+const KEY = 'agile-infographics.value-chain-capabilities.v1', AKEY = KEY + '.appearance';
+const f = document.getElementById('f'); const R = []; const errors = [];
+const ok = (n, c, extra = '') => R.push((c ? 'PASS ' : 'FAIL ') + n + (c ? '' : '  ' + extra));
+const wait = ms => new Promise(r => setTimeout(r, ms));
+let d, w;
+function load(width = 1400) {
+  f.style.width = width + 'px';
+  return new Promise(res => {
+    f.onload = async () => {
+      d = f.contentDocument; w = f.contentWindow;
+      w.addEventListener('error', e => errors.push(String(e.message)));
+      const ce = w.console.error; w.console.error = (...a) => { errors.push(a.join(' ')); ce.apply(w.console, a); };
+      for (let i = 0; i < 60 && !d.querySelector('.vcc-stage'); i++) await wait(100);
+      const st = d.createElement('style'); st.textContent = '*{transition:none!important;animation:none!important}'; d.head.appendChild(st);
+      await wait(250); res();
+    };
+    f.src = '/index.html?' + Math.random() + '#/value-chain-capabilities';
+  });
+}
+const $ = s => d.querySelector(s), $$ = s => [...d.querySelectorAll(s)];
+const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+const panel = () => $('[data-panel="appearance"]');
+const seg = (label, text) => [...panel().querySelector(`[role=group][aria-label="${label}"]`).querySelectorAll('button')].find(b => b.textContent.trim() === text);
+const pick = async (label, text) => { click(seg(label, text)); await wait(80); };
+const setColor = async (input, hex) => { Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, 'value').set.call(input, hex); input.dispatchEvent(new w.Event('input', { bubbles: true })); await wait(80); };
+const look = () => JSON.parse(w.localStorage.getItem(AKEY));
+const content = () => w.localStorage.getItem(KEY);
+const rect = el => el.getBoundingClientRect();
+const css = (el, p) => getComputedStyle(el)[p];
+/** rgb()/rgba() (0–255) or color(srgb …) (0–1, how Chromium reports color-mix()) → [r, g, b] in 0–255. */
+const rgb = s => { const v = s.replace(/^color\(srgb/, '').match(/[\d.]+/g).map(Number).slice(0, 3); return s.startsWith('color(srgb') ? v.map(x => x * 255) : v; };
+const lum = c => { const [r, g, b] = rgb(c).map(x => { x /= 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+const bgOf = el => { let e = el; while (e) { const c = getComputedStyle(e).backgroundColor; if (c && c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') return c; e = e.parentElement; } return 'rgb(255, 255, 255)'; };
+const geometry = () => JSON.stringify($$('.vcc-stage, .vcc-card').map(e => { const r = rect(e); return [Math.round(r.left), Math.round(r.top), Math.round(r.width)]; }));
+/** Every rendered text pair that matters, as [name, ratio]. */
+function textPairs() {
+  const pairs = [];
+  $$('.vcc-stage').forEach((e, i) => pairs.push([`stage ${i}`, cr(css(e, 'color'), css(e, 'backgroundColor'))]));
+  $$('.vcc-rowhead').forEach((e, i) => pairs.push([`row header ${i}`, cr(css(e, 'color'), css(e, 'backgroundColor'))]));
+  $$('.vcc-card-title, .vcc-card-desc, .vcc-owner, .vcc-category, .vcc-status, .vcc-tag').forEach((e, i) => pairs.push([`${e.className.split(' ')[0]} ${i}`, cr(css(e, 'color'), bgOf(e))]));
+  [$('.vcc-title'), $('.vcc-subtitle'), $('.vcc-kicker')].filter(Boolean).forEach(e => pairs.push([e.className.split(' ')[0], cr(css(e, 'color'), bgOf(e))]));
+  return pairs;
+}
+
+async function run() {
+  localStorage.removeItem(KEY); localStorage.removeItem(AKEY);
+  await load(1400);
+  const data0 = content();
+
+  // ---- Default appearance ----
+  ok('default: light scheme on a white panel, Navy preset, Horizontal opening layout', $('.vcc').dataset.scheme === 'light' && css($('.vcc'), 'backgroundColor') === 'rgb(255, 255, 255)' && look().preset === 'navy' && look().defaultLayout === 'horizontal' && seg('Theme presets', 'Navy').getAttribute('aria-pressed') === 'true');
+  ok('default: chevron stages, column-cap cards, row headers, icons', $('.vcc').dataset.shape === 'chevron' && $('.vcc').dataset.cards === 'column' && $$('.vcc-rowhead').length === 2 && $$('.vcc-stage-icon').length === 6);
+  ok('contrast report: all text passes', /All text meets WCAG AA/.test($('[data-contrast-report]').textContent));
+  const base = geometry();
+
+  // ---- Presets × schemes: contrast and stable geometry ----
+  const presets = [...panel().querySelector('[role=group][aria-label="Theme presets"]').querySelectorAll('button')].map(b => b.textContent.trim());
+  const failing = [];
+  let geoSame = true;
+  for (const scheme of ['Light', 'Dark']) {
+    await pick('Colour scheme', scheme);
+    for (const p of presets) {
+      await pick('Theme presets', p);
+      textPairs().forEach(([n, r]) => { if (r < 4.5) failing.push(`${scheme}/${p} ${n} ${r.toFixed(2)}`); });
+      if (!/All text meets WCAG AA/.test($('[data-contrast-report]').textContent)) failing.push(`${scheme}/${p} report`);
+      if (geometry() !== base) geoSame = false;
+    }
+  }
+  ok(`${presets.length} presets × light/dark: every stage, header, card and heading text ≥ 4.5:1`, presets.length === 9 && failing.length === 0, JSON.stringify(failing.slice(0, 6)));
+  ok('theme changes never move or resize anything', geoSame);
+  ok('dark scheme: dark background with light headings', (await pick('Colour scheme', 'Dark'), lum(css($('.vcc'), 'backgroundColor')) < 0.1 && lum(css($('.vcc-title'), 'color')) > 0.5));
+  await pick('Colour scheme', 'Light'); await pick('Theme presets', 'Navy');
+  ok('appearance changes never touch the content', content() === data0);
+
+  // ---- Custom primary and secondary colours ----
+  const hex = panel().querySelector('.te-hex');
+  hex.focus(); Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, 'value').set.call(hex, '#8a2be2'); hex.dispatchEvent(new w.Event('input', { bubbles: true })); await wait(80);
+  ok('custom primary HEX regenerates the stage ramp', look().base === '#8a2be2' && look().preset === null && textPairs().every(([, r]) => r >= 4.5));
+  hex.focus(); Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, 'value').set.call(hex, '#zzz'); hex.dispatchEvent(new w.Event('input', { bubbles: true })); await wait(40);
+  ok('invalid HEX is flagged and never applied', hex.getAttribute('aria-invalid') === 'true' && look().base === '#8a2be2');
+  hex.dispatchEvent(new w.FocusEvent('focusout', { bubbles: true })); await wait(30);
+  await pick('Theme presets', 'Navy');
+  const ruleBefore = css($('.vcc-rule'), 'backgroundColor');
+  await setColor(panel().querySelector('input[aria-label="Secondary colour"]'), '#0f766e');
+  ok('secondary colour drives the title rule', look().secondary === '#0f766e' && css($('.vcc-rule'), 'backgroundColor') !== ruleBefore && cr(css($('.vcc-rule'), 'backgroundColor'), 'rgb(255,255,255)') >= 3);
+  click([...panel().querySelectorAll('button')].find(b => b.textContent === 'Automatic')); await wait(60);
+  ok('secondary back to automatic', look().secondary === null && css($('.vcc-rule'), 'backgroundColor') === ruleBefore);
+
+  // ---- Stage colours ----
+  const bgs = () => $$('.vcc-h .vcc-stage').map(e => css(e, 'backgroundColor'));
+  ok('progressive: each stage its own shade', new Set(bgs().slice(0, 5)).size === 5);
+  await pick('Stage colours', 'Uniform');
+  ok('uniform: all theme-coloured stages share one colour; a custom stage colour is kept', new Set(bgs().slice(0, 5)).size === 1 && bgs()[5] === 'rgb(163, 34, 44)');
+  await pick('Stage colours', 'Progressive');
+  click($('.vcc-stage[data-stage="st-design"]')); await wait(40);
+  await setColor($('[data-inspector] input[aria-label="Stage colour"]'), '#ffd166');
+  const light = $('.vcc-stage[data-stage="st-design"]');
+  ok('a light custom stage colour gets dark, readable text', css(light, 'backgroundColor') === 'rgb(255, 209, 102)' && cr(css(light, 'color'), css(light, 'backgroundColor')) >= 4.5 && lum(css(light, 'color')) < 0.1);
+  await setColor($('[data-inspector] input[aria-label="Stage colour"]'), '#808080');
+  ok('a custom stage colour no text can read on is flagged per stage', /Stage 2 \(Design & quote solutions\)/.test($('[data-contrast-report]').textContent));
+  click([...$('[data-inspector]').querySelectorAll('button')].find(b => b.textContent === 'Theme colour')); await wait(60);
+  ok('stage colour back to the theme', JSON.parse(content()).stages[1].color === null);
+
+  // ---- Shapes, cards, corners, spacing, typography ----
+  await pick('Stage shape', 'Blocks');
+  ok('block stages: no chevron clip, rounded', $$('.vcc-stage').every(e => css(e, 'clipPath') === 'none') && parseFloat(css($('.vcc-stage'), 'borderTopLeftRadius')) > 0);
+  await pick('Stage shape', 'Chevrons');
+  const top = id => parseFloat(css($(`[data-capability="${id}"]`), 'borderTopWidth'));
+  await pick('Cards', 'Accent bar');
+  ok('accent cards: every card has the stage-colour bar', top('cap-market') >= 3 && top('cap-campaign') >= 3);
+  await pick('Cards', 'Tinted');
+  ok('tinted cards: a tint of the stage colour, no bar', top('cap-campaign') === 0 && css($('[data-capability="cap-market"]'), 'backgroundColor') !== css($('[data-capability="cap-insight"]'), 'backgroundColor'));
+  await pick('Cards', 'Outline');
+  ok('outline cards: bordered, transparent', css($('[data-capability="cap-market"]'), 'borderLeftStyle') === 'solid' && css($('[data-capability="cap-market"]'), 'backgroundColor') === 'rgba(0, 0, 0, 0)');
+  await pick('Cards', 'Column cap');
+  ok('column cap: only the first card of each column', top('cap-market') >= 3 && top('cap-campaign') === 0);
+  const radius = () => parseFloat(css($('.vcc-card'), 'borderTopLeftRadius'));
+  const r0 = radius(); await pick('Corners', 'Square'); const r1 = radius(); await pick('Corners', 'Round'); const r2 = radius(); await pick('Corners', 'Soft');
+  ok('corners: square < soft < round', r1 < r0 && r0 < r2);
+  const gap = () => parseFloat(css($('.vcc-h'), 'columnGap'));
+  const g0 = gap(); await pick('Spacing', 'Compact'); const g1 = gap(); await pick('Spacing', 'Spacious'); const g2 = gap(); await pick('Spacing', 'Comfortable');
+  ok('spacing: compact < comfortable < spacious', g1 < g0 && g0 < g2);
+  const fs = () => parseFloat(css($('.vcc'), 'fontSize'));
+  const f0 = fs(); await pick('Text size', 'XL');
+  ok('text size scales the whole infographic', fs() > f0 * 1.15);
+  await pick('Text size', 'M');
+  await pick('Heading weight', 'Heavy');
+  ok('heading weight applies to stage and card titles', css($('.vcc-card-title'), 'fontWeight') === '800');
+  await pick('Heading weight', 'Bold');
+
+  // ---- Content options ----
+  await pick('Icons', 'Hide');
+  ok('icons can be hidden', $$('.vcc-stage-icon').length === 0);
+  await pick('Icons', 'Show');
+  await pick('Capability descriptions', 'Hide');
+  ok('capability descriptions can be hidden', $$('.vcc-card-desc').length === 0);
+  await pick('Capability descriptions', 'Show');
+  await pick('Stage descriptions', 'Show');
+  ok('stage descriptions appear under each chevron, still aligned', $$('.vcc-hdesc').length === 6 && new Set($$('.vcc-hdesc').map(e => Math.round(rect(e).top))).size === 1);
+  await pick('Stage descriptions', 'Hide');
+  await pick('Card details (owner, status, tags…)', 'Hide');
+  ok('card details can be hidden', $$('.vcc-details').length === 0);
+  await pick('Card details (owner, status, tags…)', 'Show');
+  await pick('Row headers', 'Hide');
+  ok('row headers can be hidden; stages then start flush left', $$('.vcc-rowhead').length === 0 && Math.abs(rect($('.vcc-h .vcc-stage')).left - rect($('.vcc-body')).left) < 2);
+  await pick('Row headers', 'Show');
+  await pick('Stage numbers', 'Show');
+  ok('stage numbers 01–06', $$('.vcc-stage-no').map(e => e.textContent).join() === '01,02,03,04,05,06');
+  await pick('Stage numbers', 'Hide');
+
+  // ---- Layout-specific options ----
+  await pick('Horizontal: column width', 'Wide');
+  ok('wide columns: the six stages wrap onto balanced rows at 1400 px', $('.vcc-h').dataset.wrapped !== undefined && $('.vcc-h').dataset.cols === '3');
+  await pick('Horizontal: column width', 'Standard');
+  ok('standard columns: one row with row headers', $('.vcc-h').dataset.cols === '6' && $('.vcc-h').dataset.headers !== undefined);
+  click($('.vcc-layout-btn[data-layout="vertical"]')); await wait(100);
+  await pick('Vertical: capabilities as', 'List');
+  const c = $('[data-capability="cap-market"]');
+  ok('vertical list: one capability per line, title beside its description', $('.vcc-v').dataset.cards === 'list' && rect(c.querySelector('.vcc-card-desc')).left > rect(c.querySelector('.vcc-card-title')).right - 1 && new Set($$('.vcc-v-row[data-row="st-attract"] .vcc-card').map(e => Math.round(rect(e).left))).size === 1);
+  await pick('Vertical: capabilities as', 'Grid');
+  ok('vertical grid: capabilities side by side', new Set($$('.vcc-v-row[data-row="st-attract"] .vcc-card').map(e => Math.round(rect(e).left))).size === 3);
+  await pick('Opening layout', 'Vertical');
+  click($('.vcc-layout-btn[data-layout="horizontal"]')); await wait(60);
+  await load(1400);
+  ok('"Opening layout: Vertical" opens a new instance in Vertical', $('.vcc').dataset.layout === 'vertical');
+  await pick('Opening layout', 'Horizontal');
+  click($('.vcc-layout-btn[data-layout="horizontal"]')); await wait(80);
+
+  // ---- Advanced colours ----
+  const ov = k => $(`[data-override="${k}"] input[type=color]`);
+  await setColor(ov('background'), '#10243a');
+  ok('background override; headings re-checked automatically', css($('.vcc'), 'backgroundColor') === 'rgb(16, 36, 58)' && cr(css($('.vcc-title'), 'color'), 'rgb(16, 36, 58)') >= 4.5 && /1 customised/.test(panel().textContent));
+  await setColor(ov('text'), '#eef0f2');
+  ok('a low-contrast text override is flagged in the report', /Card text/.test($('[data-contrast-report]').textContent));
+  const first0 = css($('.vcc-h .vcc-stage'), 'backgroundColor');
+  await setColor(ov('stageFrom'), '#0b6fa4');
+  ok('first-stage override drives the ramp start', css($('.vcc-h .vcc-stage'), 'backgroundColor') !== first0 && look().overrides.stageFrom === '#0b6fa4');
+  click($(`[data-override="text"] .te-link`)); await wait(60);
+  ok('override back to automatic', !('text' in look().overrides) && /All text meets/.test($('[data-contrast-report]').textContent));
+
+  // ---- Persistence and reset ----
+  await pick('Cards', 'Tinted');
+  await load(1400);
+  ok('appearance persists after reload', look().cardStyle === 'filled' && $('.vcc').dataset.cards === 'filled');
+  click($('[data-action="reset-appearance"]')); await wait(80);
+  ok('Reset appearance restores the defaults and keeps the content', $('.vcc').dataset.cards === 'column' && look().overrides.background === undefined && content() === data0);
+  ok('no console errors', errors.length === 0, JSON.stringify(errors.slice(0, 3)));
+}
+
+run().then(() => {
+  const passed = R.filter(r => r.startsWith('PASS')).length;
+  document.getElementById('out').textContent = `SUMMARY ${passed}/${R.length} passed\n` + R.filter(r => r.startsWith('FAIL')).join('\n') + '\n---\n' + R.join('\n');
+}).catch(e => { document.getElementById('out').textContent = 'CRASH ' + e.stack + '\n' + R.join('\n'); });
+</script></body></html>
