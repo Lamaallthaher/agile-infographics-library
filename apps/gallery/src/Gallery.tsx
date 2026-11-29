@@ -2,10 +2,12 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { EcosystemMapEditor } from "@agile-infographics/ecosystem-map";
 import { DEFAULT_METHODOLOGY, MethodologyFlowEditor } from "@agile-infographics/methodology-flow";
 import { ProcessArchitectureEditor } from "@agile-infographics/process-architecture";
+import { ResponsibilityMatrixEditor } from "@agile-infographics/responsibility-matrix";
 import { DEFAULT_TOM, TomWheelEditor, paletteToWheelTheme, useThemeColor } from "@agile-infographics/tom-wheel";
 import { ValueChainCapabilitiesEditor } from "@agile-infographics/value-chain-capabilities";
 import { ECOSYSTEM_EXAMPLES } from "./ecosystem-examples";
 import { PROCESS_EXAMPLE } from "./process-examples";
+import { RACI_EXAMPLE } from "./raci-examples";
 import { VALUE_CHAIN_EXAMPLE } from "./value-chain-examples";
 import "./gallery.css";
 
@@ -21,6 +23,8 @@ const ecosystemKey = (example: string) => `agile-infographics.ecosystem-map.${ex
 const PROCESS_KEY = "agile-infographics.process-architecture.v1";
 /** Local Storage key for the Value Chain & Capabilities example (appearance: `${key}.appearance`). */
 const VALUE_CHAIN_KEY = "agile-infographics.value-chain-capabilities.v1";
+/** Local Storage key for the Responsibility Matrix example (appearance: `${key}.appearance`). */
+const RACI_KEY = "agile-infographics.responsibility-matrix.v1";
 
 /** The library's components. Each has its own page: #/<slug>. */
 const COMPONENTS = [
@@ -29,6 +33,7 @@ const COMPONENTS = [
   { slug: "ecosystem-map", label: "Ecosystem Map", asset: "03" },
   { slug: "process-architecture", label: "Process Architecture", asset: "04" },
   { slug: "value-chain-capabilities", label: "Value Chain & Capabilities", asset: "05" },
+  { slug: "responsibility-matrix", label: "Responsibility Matrix", asset: "06" },
 ] as const;
 type Slug = (typeof COMPONENTS)[number]["slug"];
 
@@ -105,6 +110,8 @@ export function Gallery() {
           <ProcessPage />
         ) : slug === "value-chain-capabilities" ? (
           <ValueChainPage />
+        ) : slug === "responsibility-matrix" ? (
+          <RaciPage />
         ) : (
           <TomPage />
         )}
@@ -293,6 +300,53 @@ function ValueChainPage() {
     </>
   );
 }
+
+/** The Responsibility Matrix page: the programme example, editable or in display mode. */
+function RaciPage() {
+  const [view, setView] = useState<"edit" | "display">("edit");
+  return (
+    <>
+      <section className="gl-intro">
+        <p className="gl-kicker">Asset 06</p>
+        <h1 className="gl-title">Responsibility Matrix (RACI)</h1>
+        <p className="gl-lede">
+          Who is responsible, accountable, consulted and informed for each activity, grouped by process. Any roles,
+          activities and codes, with role and process filters, assignment checks and a card view on phones.
+        </p>
+      </section>
+      <div className="gl-switcher">
+        <p className="gl-example-desc">Sample data: a fictional logistics company running a customer-portal programme.</p>
+        <div className="gl-view" role="group" aria-label="Mode">
+          <button type="button" aria-pressed={view === "edit"} onClick={() => setView("edit")}>
+            Edit
+          </button>
+          <button type="button" aria-pressed={view === "display"} onClick={() => setView("display")}>
+            Display
+          </button>
+        </div>
+      </div>
+      <ResponsibilityMatrixEditor defaultData={RACI_EXAMPLE} defaultAppearance={RACI_APPEARANCE} storageKey={RACI_KEY} readOnly={view === "display"} />
+      <ul className="gl-tips" aria-label="How to interact">
+        <li>
+          <kbd>Click</kbd> a role to highlight its part in every activity; filter by process or search
+        </li>
+        {view === "edit" ? (
+          <>
+            <li><kbd>Click</kbd> any cell to pick its code; <kbd>Click</kbd> any name to edit it</li>
+            <li>Hover a role, process or activity to <kbd>move</kbd>, <kbd>add</kbd> or <kbd>delete</kbd> it; <kbd>Undo</kbd> reverts any change</li>
+          </>
+        ) : (
+          <>
+            <li><kbd>←</kbd> <kbd>→</kbd> move between the role buttons, <kbd>Esc</kbd> clears the highlight</li>
+            <li>On a phone, each activity becomes a card listing only the roles involved</li>
+          </>
+        )}
+      </ul>
+    </>
+  );
+}
+
+const RACI_APPEARANCE = { showChecks: true } as const;
 
 /** The TOM wheel page (unchanged content). */
 function TomPage() {
