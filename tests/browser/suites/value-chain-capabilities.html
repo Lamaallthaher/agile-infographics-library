@@ -1,0 +1,354 @@
+<!doctype html><html><body style="margin:0;background:#fff">
+<iframe id="f" style="border:0;width:1400px;height:900px"></iframe>
+<pre id="out" style="font:13px monospace;white-space:pre-wrap">waiting</pre>
+<script>
+// Value Chain & Capabilities: data model and validation, the Horizontal (default) and Vertical
+// layouts and the visible switch between them, aligned capability rows, display-mode selection
+// and keyboard, editing of stages and capabilities (add / edit / reorder / move between stages /
+// delete, Undo), inspector fields, JSON import / export, read-only mode, responsive layouts,
+// long content, persistence.
+const KEY = 'agile-infographics.value-chain-capabilities.v1', AKEY = KEY + '.appearance';
+const f = document.getElementById('f'); const R = []; const errors = []; const notes = [];
+const ok = (n, c, extra = '') => R.push((c ? 'PASS ' : 'FAIL ') + n + (c ? '' : '  ' + extra));
+const wait = ms => new Promise(r => setTimeout(r, ms));
+let d, w;
+function load(width = 1400) {
+  f.style.width = width + 'px';
+  return new Promise(res => {
+    f.onload = async () => {
+      d = f.contentDocument; w = f.contentWindow;
+      w.addEventListener('error', e => errors.push(String(e.message)));
+      const ce = w.console.error; w.console.error = (...a) => { errors.push(a.join(' ')); ce.apply(w.console, a); };
+      for (let i = 0; i < 60 && !d.querySelector('.vcc-stage, .vcc-invalid'); i++) await wait(100);
+      const st = d.createElement('style'); st.textContent = '*{transition:none!important;animation:none!important}'; d.head.appendChild(st);
+      await wait(250); res();
+    };
+    f.src = '/index.html?' + Math.random() + '#/value-chain-capabilities';
+  });
+}
+const $ = s => d.querySelector(s), $$ = s => [...d.querySelectorAll(s)];
+function type(el, text) {
+  el.focus();
+  const proto = el.tagName === 'TEXTAREA' ? w.HTMLTextAreaElement.prototype : el.tagName === 'SELECT' ? w.HTMLSelectElement.prototype : w.HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, text);
+  el.dispatchEvent(new w.Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+}
+const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+const key = (el, k, extra = {}) => el.dispatchEvent(new w.KeyboardEvent('keydown', { key: k, bubbles: true, ...extra }));
+const stored = () => JSON.parse(w.localStorage.getItem(KEY));
+const stageIds = () => stored().stages.map(s => s.id);
+const capIds = sid => stored().stages.find(s => s.id === sid).capabilities.map(c => c.id);
+const stage = id => $(`.vcc-stage[data-stage="${id}"]`);
+const card = id => $(`[data-capability="${id}"]`);
+const stageTool = (id, a) => $(`[data-tools-for="${id}"] [data-action="${a}"]`);
+const capTool = (id, a) => card(id).querySelector(`[data-action="${a}"]`);
+const inspector = () => $('[data-inspector]');
+const inputIn = (scope, label) => [...scope.querySelectorAll('label')].find(l => l.textContent.startsWith(label))?.control;
+const layoutBtn = l => $(`.vcc-layout-btn[data-layout="${l}"]`);
+const setLayout = async l => { click(layoutBtn(l)); await wait(120); };
+const view = async name => { click($$('.gl-view button').find(b => b.textContent.trim() === name)); await wait(200); };
+const rect = el => el.getBoundingClientRect();
+const overlap = (a, b, pad = 0) => a.left < b.right - pad && b.left < a.right - pad && a.top < b.bottom - pad && b.top < a.bottom - pad;
+/** rgb()/rgba() (0–255) or color(srgb …) (0–1, how Chromium reports color-mix()) → [r, g, b] in 0–255. */
+const rgb = s => { const v = s.replace(/^color\(srgb/, '').match(/[\d.]+/g).map(Number).slice(0, 3); return s.startsWith('color(srgb') ? v.map(x => x * 255) : v; };
+const lum = c => { const [r, g, b] = rgb(c).map(x => { x /= 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+const bgOf = el => { let e = el; while (e) { const c = getComputedStyle(e).backgroundColor; if (c && c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') return c; e = e.parentElement; } return 'rgb(255, 255, 255)'; };
+
+/** Layout integrity: cards and stages never overlap, nothing overflows the infographic or the page, no clipped editable text. */
+function integrity(tag) {
+  const bad = [];
+  const cards = $$('.vcc-card, .vcc-empty, .vcc-add-slot').map(rect);
+  cards.forEach((a, i) => cards.forEach((b, j) => { if (i < j && overlap(a, b, 1)) bad.push(`cards ${i}/${j} overlap`); }));
+  const stages = $$('.vcc-stage').map(rect);
+  stages.forEach(s => cards.forEach((c, j) => { if (overlap(s, c, 1)) bad.push(`stage over card ${j}`); }));
+  const box = rect($('.vcc'));
+  $$('.vcc *').forEach(e => { const r = rect(e); if (r.width && (r.right > box.right + 1 || r.left < box.left - 1) && !e.closest('.te-icon-menu, .vcc-visually-hidden') && !e.classList.contains('vcc-visually-hidden')) bad.push('overflow ' + (e.className.baseVal ?? e.className)); });
+  $$('.vcc textarea').forEach(t => { if (t.scrollHeight > t.clientHeight + 2) bad.push('clipped ' + t.getAttribute('aria-label')); });
+  $$('.vcc-card-title, .vcc-stage-title, .vcc-card-desc').forEach(e => { if (e.scrollWidth > e.clientWidth + 2) bad.push('text overflow ' + e.className); });
+  const de = d.documentElement; if (de.scrollWidth > de.clientWidth + 1) bad.push(`page h-overflow ${de.scrollWidth}>${de.clientWidth}`);
+  ok(`[${tag}] no overlaps, nothing overflowing or clipped`, bad.length === 0, JSON.stringify([...new Set(bad)].slice(0, 6)));
+}
+
+async function importData(obj) {
+  const ta = $('[data-panel="data"] textarea:not([readonly])');
+  type(ta, typeof obj === 'string' ? obj : JSON.stringify(obj)); await wait(30);
+  click($('[data-action="import"]')); await wait(200);
+  return $('[data-panel="data"] .vcce-report').textContent;
+}
+const gen = (stages, caps, extra = {}) => ({
+  title: extra.title ?? 'Generated',
+  stages: Array.from({ length: stages }, (_, s) => ({
+    id: `s${s}`, title: (extra.stageTitle ?? 'Stage ') + s, ...(extra.stage || {}),
+    capabilities: Array.from({ length: typeof caps === 'function' ? caps(s) : caps }, (_, c) => ({ id: `s${s}c${c}`, title: (extra.capTitle ?? 'Capability ') + c, ...(extra.cap || {}) })),
+  })),
+});
+const LONG = n => ('Lengthy wording with a verylongunbrokenwordthatmustwrapsafely and more ').repeat(20).slice(0, n);
+
+async function run() {
+  localStorage.removeItem(KEY); localStorage.removeItem(AKEY);
+  await load(1400);
+
+  // ---- Horizontal is the default; the switch is visible beside the infographic ----
+  ok('opens in the Horizontal layout', $('.vcc').dataset.layout === 'horizontal' && !!$('.vcc-h') && !$('.vcc-v'));
+  const grp = $('.vcc-layouts');
+  ok('two visible layout buttons, Horizontal selected, Vertical available', grp?.getAttribute('role') === 'group' && grp.getAttribute('aria-label') === 'Layout' && $$('.vcc-layout-btn').map(b => b.textContent.trim()).join() === 'Horizontal,Vertical' && layoutBtn('horizontal').getAttribute('aria-pressed') === 'true' && layoutBtn('vertical').getAttribute('aria-pressed') === 'false' && $$('.vcc-layout-btn').every(b => b.tagName === 'BUTTON' && b.type === 'button' && rect(b).width > 40 && getComputedStyle(b).visibility === 'visible'));
+  ok('the switch sits beside the infographic title, not inside the Appearance panel', !grp.closest('[data-panel]') && grp.closest('.vcc-head') && rect(grp).left > rect($('.vcc-title')).right - 1 && rect(grp).top < rect($('.vcc-title')).bottom);
+
+  // ---- Example data and horizontal composition ----
+  const s0 = stored();
+  ok('example: 6 stages and 16 capabilities, uneven counts 3/4/2/3/3/1', s0.stages.length === 6 && s0.stages.map(s => s.capabilities.length).join() === '3,4,2,3,3,1' && $$('.vcc-stage').length === 6 && $$('.vcc-card').length === 16);
+  ok('title with its accent rule and an introduction', /Home energy value chain/.test($('.vcc-title').textContent) && rect($('.vcc-rule')).width > 40 && $('.vcc-rule').getBoundingClientRect().top > rect($('.vcc-title')).bottom - 1 && /Brightway/.test($('.vcc-subtitle').textContent));
+  ok('stages left to right in data order', $$('.vcc-h .vcc-stage').map(e => e.dataset.stage).join() === s0.stages.map(s => s.id).join() && $$('.vcc-h .vcc-stage').map(e => rect(e).left).every((x, i, a) => !i || x > a[i - 1]));
+  ok('row headers: "Value chain" arrow and a tall "Capabilities" block', $('.vcc-rowhead-stages')?.textContent.trim() === 'Value chain' && $('.vcc-rowhead-caps')?.textContent.trim() === 'Capabilities' && rect($('.vcc-rowhead-caps')).height > rect($('.vcc-rowhead-stages')).height * 3);
+  const clips = $$('.vcc-h .vcc-stage').map(e => getComputedStyle(e).clipPath);
+  ok('stages are chevrons (notched, pointed) that interlock', clips.every(c => c.startsWith('polygon')) && $$('.vcc-h .vcc-stage').every((e, i, a) => i === a.length - 1 || rect(e).right > rect(a[i + 1]).left + 5) && getComputedStyle($('.vcc-rowhead-stages')).clipPath.startsWith('polygon'), JSON.stringify(clips.slice(0, 2)));
+  const cols = s0.stages.map(s => ({ chev: rect(stage(s.id)), cards: s.capabilities.map(c => rect(card(c.id))) }));
+  ok('each column of cards is aligned under its stage', cols.every(c => c.cards.every(r => Math.abs(r.left - c.chev.left) < 2 && r.top > c.chev.bottom)));
+  ok('capability rows line up across stages (card N of every stage shares a row)', [0, 1, 2].every(k => new Set(cols.filter(c => c.cards[k]).map(c => Math.round(c.cards[k].top))).size === 1 && new Set(cols.filter(c => c.cards[k]).map(c => Math.round(c.cards[k].height))).size === 1));
+  ok('first card of each column is capped in the stage colour', s0.stages.every(s => { const cs = getComputedStyle(card(s.capabilities[0].id)); return parseFloat(cs.borderTopWidth) >= 3 && cs.borderTopColor === getComputedStyle(stage(s.id)).backgroundColor; }) && parseFloat(getComputedStyle(card(s0.stages[0].capabilities[1].id)).borderTopWidth) === 0);
+  const stageBgs = $$('.vcc-h .vcc-stage').map(e => getComputedStyle(e).backgroundColor);
+  ok('stage colours: a progressive ramp plus the custom colour of the last stage', new Set(stageBgs).size === 6 && stageBgs[5] === 'rgb(163, 34, 44)');
+  ok('stage labels readable (≥ 4.5:1)', $$('.vcc-stage').every(e => cr(getComputedStyle(e).color, getComputedStyle(e).backgroundColor) >= 4.5));
+  ok('card titles and descriptions readable (≥ 4.5:1)', $$('.vcc-card-title, .vcc-card-desc').every(e => cr(getComputedStyle(e).color, bgOf(e)) >= 4.5));
+  ok('icons on stages, codes and details on cards', $$('.vcc-stage .vcc-stage-icon svg').length === 6 && $$('.vcc-code').length === 16 && /Head of Field Operations/.test(card('cap-install').textContent) && card('cap-insight').querySelector('.vcc-status[data-status="gap"]') && /Suppliers\s*12 approved/.test(card('cap-supply').textContent));
+  integrity('horizontal 1400 edit');
+
+  // ---- Display mode: selection and keyboard ----
+  await view('Display');
+  ok('display mode: no editing controls', !$('.vcc textarea') && !$('.vcce-tools') && !$('.vcce-add') && !$('[data-action="add-stage"]') && !$('[data-panel]'));
+  ok('display mode keeps the layout switch', $$('.vcc-layout-btn').length === 2 && layoutBtn('horizontal').getAttribute('aria-pressed') === 'true');
+  click(stage('st-source').querySelector('.vcc-select')); await wait(60);
+  ok('clicking a stage highlights it and its column; others dimmed', stage('st-source').classList.contains('is-selected') && $$('.vcc-stage.is-dimmed').length === 5 && $$('.vcc-card.is-dimmed').length === 14 && !card('cap-supply').classList.contains('is-dimmed'));
+  click(card('cap-planning').querySelector('.vcc-select')); await wait(60);
+  ok('clicking a capability highlights it', card('cap-planning').classList.contains('is-selected') && card('cap-supply').classList.contains('is-dimmed') && stage('st-source').classList.contains('is-selected'));
+  key(card('cap-planning').querySelector('.vcc-select'), 'Escape'); await wait(60);
+  ok('Esc clears the selection', !$('.is-selected') && !$('.is-dimmed'));
+  stage('st-attract').querySelector('.vcc-select').focus(); key(d.activeElement, 'ArrowRight'); await wait(30);
+  ok('→ moves between stages; End jumps to the last', d.activeElement.closest('.vcc-stage')?.dataset.stage === 'st-design' && (key(d.activeElement, 'End'), d.activeElement.closest('.vcc-stage')?.dataset.stage === 'st-improve'));
+  ok('stage buttons have descriptive names', /stage 1 of 6, 3 capabilities/.test(stage('st-attract').querySelector('.vcc-select').textContent));
+
+  // ---- Switching layouts ----
+  click(stage('st-design').querySelector('.vcc-select')); await wait(40);
+  await setLayout('vertical');
+  ok('Vertical: the same stages flow top to bottom', $('.vcc').dataset.layout === 'vertical' && $$('.vcc-v-row').length === 6 && $$('.vcc-v-stage').map(e => rect(e).top).every((y, i, a) => !i || y > a[i - 1]) && new Set($$('.vcc-v-stage').map(e => Math.round(rect(e).left))).size === 1);
+  ok('Vertical: buttons swap their selected state', layoutBtn('vertical').getAttribute('aria-pressed') === 'true' && layoutBtn('horizontal').getAttribute('aria-pressed') === 'false');
+  ok('Vertical: capabilities grouped beside their stage', s0.stages.every(s => { const row = $(`.vcc-v-row[data-row="${s.id}"]`); const st = rect(row.querySelector('.vcc-v-stage')); return row.querySelectorAll('.vcc-card').length === s.capabilities.length && [...row.querySelectorAll('.vcc-card')].every(c => rect(c).left > st.right - 1); }));
+  ok('Vertical: downward chevrons connect each stage to the next', $$('.vcc-v-stage').every(e => getComputedStyle(e).clipPath.startsWith('polygon')) && $$('.vcc-v-stage').every((e, i, a) => i === a.length - 1 || rect(e).bottom > rect(a[i + 1]).top + 5));
+  ok('Vertical is its own composition (not a rotation)', !$('.vcc-v [style*="rotate"]') && getComputedStyle($('.vcc-v')).transform === 'none' && $$('.vcc-v-stage .vcc-v-count').length === 6);
+  ok('switching keeps the selection', stage('st-design').classList.contains('is-selected') && $$('.vcc-stage.is-dimmed').length === 5);
+  integrity('vertical 1400 display');
+  await setLayout('horizontal');
+  ok('back to Horizontal: arrangement restored, selection kept, data unchanged', $('.vcc').dataset.layout === 'horizontal' && $$('.vcc-h .vcc-stage').length === 6 && stage('st-design').classList.contains('is-selected') && JSON.stringify(stored()) === JSON.stringify(s0));
+  key(stage('st-design').querySelector('.vcc-select'), 'Escape'); await wait(30);
+
+  // ---- Editor: switching layouts keeps editor state ----
+  await view('Edit');
+  ok('Edit/Display toggle keeps the chosen layout', $('.vcc').dataset.layout === 'horizontal');
+  click(card('cap-sizing')); await wait(60);
+  ok('selecting a capability opens its inspector', inspector()?.dataset.inspector === 'cap-sizing' && inspector().dataset.inspectorKind === 'capability');
+  type(card('cap-sizing').querySelector('textarea[aria-label="Capability title"]'), 'System sizing'); await wait(40);
+  await setLayout('vertical');
+  ok('switching layout in the editor keeps the selection, the edit and Undo', inspector()?.dataset.inspector === 'cap-sizing' && card('cap-sizing').classList.contains('is-selected') && card('cap-sizing').querySelector('textarea[aria-label="Capability title"]').value === 'System sizing' && !$('[data-action="undo"]').disabled);
+  integrity('vertical 1400 edit');
+  await setLayout('horizontal');
+  click($('[data-action="undo"]')); await wait(60);
+  ok('Undo reverts the title edit', stored().stages[1].capabilities[1].title === 'System design and sizing' && card('cap-sizing').querySelector('textarea').value === 'System design and sizing');
+
+  // ---- Editing in place ----
+  type(stage('st-attract').querySelector('textarea[aria-label="Stage title"]'), 'Attract customers'); await wait(40);
+  type(card('cap-market').querySelector('textarea[aria-label="Capability description"]'), 'Know the market.'); await wait(40);
+  type($('textarea[aria-label="Infographic title"]'), 'Edited title'); await wait(40);
+  type($('textarea[aria-label="Capabilities row header"]'), 'Required capabilities'); await wait(40);
+  const e1 = stored();
+  ok('stage title, capability description, title and row header edited in place', e1.stages[0].title === 'Attract customers' && e1.stages[0].capabilities[0].description === 'Know the market.' && e1.title === 'Edited title' && e1.capabilitiesLabel === 'Required capabilities');
+  const t = stage('st-attract').querySelector('textarea'); type(t, ''); t.dispatchEvent(new w.FocusEvent('blur')); t.dispatchEvent(new w.FocusEvent('focusout', { bubbles: true })); await wait(40);
+  ok('a required stage title cannot be left empty', stored().stages[0].title === 'Attract customers');
+
+  // ---- Stages: add, insert, reorder, delete with Undo ----
+  click($('[data-action="add-stage"]')); await wait(80);
+  const added = stored().stages;
+  ok('Add stage appends a stage, selects it and focuses its title', added.length === 7 && added[6].title === 'New stage' && d.activeElement?.getAttribute('aria-label') === 'Stage title' && inspector()?.dataset.inspector === added[6].id);
+  const newId = added[6].id;
+  ok('a new stage shows an "Add capability" slot', !!$(`[data-stage-add="${newId}"]`));
+  click(stageTool('st-design', 'insert')); await wait(80);
+  ok('insert after a stage places the new stage next to it', stored().stages[2].title === 'New stage' && stored().stages.length === 8);
+  const inserted = stored().stages[2].id;
+  click(stageTool(inserted, 'delete')); await wait(60);
+  click(stageTool(newId, 'delete')); await wait(60);
+  const capsBefore = capIds('st-design');
+  click(stageTool('st-design', 'later')); await wait(60);
+  ok('moving a stage later keeps its capabilities with it', stageIds().join() === 'st-attract,st-source,st-design,st-install,st-support,st-improve' && capIds('st-design').join() === capsBefore.join() && d.activeElement?.dataset.action === 'later');
+  ok('the columns follow the new order', $$('.vcc-h .vcc-stage').map(e => e.dataset.stage)[2] === 'st-design' && Math.abs(rect(card(capsBefore[0])).left - rect(stage('st-design')).left) < 2);
+  click(stageTool('st-design', 'earlier')); await wait(60);
+  ok('moving it earlier restores the order', stageIds().join() === 'st-attract,st-design,st-source,st-install,st-support,st-improve');
+  ok('first stage cannot move earlier, last cannot move later', stageTool('st-attract', 'earlier').disabled && stageTool('st-improve', 'later').disabled);
+  click(stageTool('st-source', 'delete')); await wait(60);
+  ok('deleting a stage removes it and its capabilities, with an Undo toast', !stageIds().includes('st-source') && !$('[data-capability="cap-supply"]') && /Deleted stage “Source & schedule”/.test($('.vcce-toast')?.textContent));
+  click($('[data-action="toast-undo"]')); await wait(60);
+  ok('Undo restores the stage in place, with its capabilities', stageIds()[2] === 'st-source' && capIds('st-source').join() === 'cap-supply,cap-planning' && !$('.vcce-toast'));
+
+  // ---- Capabilities: add, insert, reorder, move between stages, delete ----
+  click($('[data-stage-add="st-source"]')); await wait(80);
+  const nc = capIds('st-source');
+  ok('Add capability appends one to that stage and focuses its title', nc.length === 3 && stored().stages[2].capabilities[2].title === 'New capability' && d.activeElement?.getAttribute('aria-label') === 'Capability title' && inspector()?.dataset.inspector === nc[2]);
+  click(capTool('cap-supply', 'insert')); await wait(80);
+  ok('insert after a capability places it next to it', capIds('st-source')[1] !== 'cap-planning' && capIds('st-source').length === 4);
+  const ins = capIds('st-source')[1];
+  click(capTool(ins, 'delete')); await wait(40); click(capTool(nc[2], 'delete')); await wait(40);
+  click(capTool('cap-planning', 'up')); await wait(60);
+  ok('move a capability up within its stage (focus stays in its toolbar)', capIds('st-source').join() === 'cap-planning,cap-supply' && d.activeElement?.closest('[data-capability]')?.dataset.capability === 'cap-planning');
+  click(capTool('cap-planning', 'down')); await wait(60);
+  ok('…and down again', capIds('st-source').join() === 'cap-supply,cap-planning');
+  click(capTool('cap-planning', 'to-next')); await wait(60);
+  ok('move a capability to the next stage (appended there)', capIds('st-source').join() === 'cap-supply' && capIds('st-install').at(-1) === 'cap-planning' && Math.abs(rect(card('cap-planning')).left - rect(stage('st-install')).left) < 2);
+  click(capTool('cap-planning', 'to-prev')); await wait(60);
+  ok('…and back to the previous stage', capIds('st-source').join() === 'cap-supply,cap-planning');
+  ok('first stage cannot move a capability to a previous stage', capTool('cap-market', 'to-prev').disabled && capTool('cap-insight', 'to-next').disabled);
+  click(card('cap-supply')); await wait(40);
+  type(inputIn(inspector(), 'Stage'), 'st-improve'); await wait(60);
+  ok('the inspector\'s Stage field moves a capability to any stage', capIds('st-improve').join() === 'cap-insight,cap-supply' && inspector()?.dataset.inspector === 'cap-supply');
+  click($('[data-action="undo"]')); await wait(60);
+  ok('Undo moves it back', capIds('st-source').join() === 'cap-supply,cap-planning');
+  click(capTool('cap-supply', 'delete')); await wait(60);
+  ok('delete a capability with an Undo toast', !capIds('st-source').includes('cap-supply') && /Deleted capability/.test($('.vcce-toast')?.textContent));
+  click($('[data-action="toast-undo"]')); await wait(60);
+  ok('Undo restores it at its position', capIds('st-source').join() === 'cap-supply,cap-planning');
+  click(stage('st-improve')); await wait(40);
+  click($('[data-action="inspector-add-capability"]')); await wait(60);
+  ok('the stage inspector can add a capability too', capIds('st-improve').length === 2);
+  key($('.vcce'), 'z', { ctrlKey: true }); await wait(40);
+  ok('Ctrl+Z outside a text field undoes the last change', JSON.stringify(stored().stages.map(s => s.capabilities.length)) === '[3,4,2,3,3,1]');
+
+  // ---- Inspector fields ----
+  click(stage('st-install')); await wait(40);
+  let ins1 = inspector();
+  ok('stage inspector lists short label, colour, icon, category, tags, details and links', inspector().dataset.inspectorKind === 'stage' && ['Short label', 'Category', 'Tags', 'Details', 'Links'].every(l => inputIn(ins1, l)) && ins1.querySelector('input[aria-label="Stage colour"]'));
+  type(inputIn(ins1, 'Short label'), 'Build'); type(inputIn(ins1, 'Category'), 'Core'); type(inputIn(ins1, 'Tags'), 'Field, Safety');
+  type(inputIn(ins1, 'Details'), 'Teams: 14\nRegions: 3'); await wait(30);
+  const lk = inputIn(ins1, 'Links'); type(lk, 'Bad | javascript:alert(1)'); await wait(30);
+  ok('an unsafe link is flagged and not saved', lk.getAttribute('aria-invalid') === 'true' && stored().stages[3].links.length === 0);
+  type(lk, 'Handbook | https://example.com/handbook\n/intranet/install'); await wait(30);
+  type(ins1.querySelector('input[aria-label="Stage colour"]'), '#2e7d4f'); ins1.querySelector('input[aria-label="Stage colour"]').dispatchEvent(new w.Event('input', { bubbles: true })); await wait(60);
+  const st3 = stored().stages[3];
+  ok('stage fields saved: short label, category, tags, details, links, colour', st3.shortLabel === 'Build' && st3.category === 'Core' && st3.tags.join() === 'Field,Safety' && st3.metadata.Teams === '14' && st3.metadata.Regions === '3' && st3.links.length === 2 && st3.links[0].label === 'Handbook' && st3.color === '#2e7d4f');
+  ok('the stage colour applies to the chevron and its column cap', getComputedStyle(stage('st-install')).backgroundColor === 'rgb(46, 125, 79)' && getComputedStyle(card('cap-install')).borderTopColor === 'rgb(46, 125, 79)');
+  click([...ins1.querySelectorAll('button')].find(b => b.textContent === 'No icon')); await wait(40);
+  ok('stage icon can be removed', stored().stages[3].icon === null && !stage('st-install').querySelector('.vcc-stage-icon'));
+  click(card('cap-safety')); await wait(40);
+  const ins2 = inspector();
+  type(inputIn(ins2, 'Code'), 'HS-1'); type(inputIn(ins2, 'Owner'), 'Safety lead'); type(inputIn(ins2, 'Category'), 'Compliance');
+  click([...ins2.querySelector('[role=group][aria-label="Status"]').querySelectorAll('button')].find(b => b.textContent === 'Planned')); await wait(60);
+  const cs = stored().stages[3].capabilities[1];
+  ok('capability fields saved: code, owner, category, status', cs.code === 'HS-1' && cs.owner === 'Safety lead' && cs.category === 'Compliance' && cs.status === 'planned');
+  ok('…and shown on the card', /HS-1/.test(card('cap-safety').textContent) && /Safety lead/.test(card('cap-safety').textContent) && card('cap-safety').querySelector('.vcc-category')?.textContent === 'Compliance');
+
+  // ---- JSON import / export ----
+  ok('export shows the current content', JSON.parse($('[data-panel="data"] textarea[readonly]').value).stages[3].shortLabel === 'Build');
+  let msg = await importData('{ not json');
+  ok('invalid JSON is rejected with a message', /Not valid JSON/.test(msg) && stored().stages.length === 6);
+  msg = await importData({ stages: [] });
+  ok('0 stages rejected', /between 1 and 12/.test(msg));
+  msg = await importData(gen(13, 1));
+  ok('13 stages rejected (limit 12)', /13 stages/.test(msg));
+  msg = await importData(gen(2, 25));
+  ok('25 capabilities in a stage rejected (limit 24)', /at most 24 per stage/.test(msg));
+  msg = await importData({ stages: [{ id: 'a', title: 'A', capabilities: 'x' }] });
+  ok('capabilities that are not a list are rejected', /capabilities must be a list/.test(msg));
+  msg = await importData({ stages: [
+    { id: 'dup', title: 'One', icon: 'nope', color: 'red', links: [{ label: 'x', href: 'javascript:alert(1)' }], capabilities: [{ id: 'dup', title: 'Cap', status: 'weird', tags: ['a', 'a', 'b'] }, { title: 'No id' }] },
+    { id: 'two', title: 'Two' },
+  ] });
+  const imp = stored();
+  ok('valid import with corrections: duplicate and missing ids replaced, unknown icon / colour / status and unsafe link dropped', /Imported 2 stages and 2 capabilities with/.test(msg) && new Set([imp.stages[0].id, ...imp.stages[0].capabilities.map(c => c.id), imp.stages[1].id]).size === 4 && imp.stages[0].icon === null && imp.stages[0].color === null && imp.stages[0].links.length === 0 && imp.stages[0].capabilities[0].status === '' && imp.stages[0].capabilities[0].tags.join() === 'a,b', msg);
+  ok('missing optional fields are completed; an empty stage shows an Add slot in the editor', imp.stages[1].capabilities.length === 0 && imp.stages[1].description === '' && imp.stagesLabel === 'Value chain' && !!$(`[data-stage-add="two"]`));
+  await view('Display');
+  ok('display mode: an empty stage has a clear empty state', $(`.vcc-empty[data-empty-stage="two"]`)?.textContent.includes('No capabilities yet'));
+  await setLayout('vertical');
+  ok('…in the Vertical layout too', !!$(`.vcc-v-row[data-row="two"] .vcc-empty`));
+  await setLayout('horizontal'); await view('Edit');
+  click($('[data-action="undo"]')); await wait(60);
+  ok('Undo after an import brings the previous content back', stored().stages.length === 6 && stored().stages[3].shortLabel === 'Build');
+
+  // ---- Read-only: links are real links ----
+  await view('Display');
+  const links = $$('a.vcc-link');
+  ok('display mode renders safe links (external ones open in a new tab)', links.length === 0 || links.every(a => /^(https?:|mailto:|\/|#)/.test(a.getAttribute('href'))));
+  await view('Edit');
+  click(card('cap-install')); await wait(40);
+  type(inputIn(inspector(), 'Links'), 'Guide | https://example.com/guide'); await wait(40);
+  await view('Display');
+  const a = $('[data-capability="cap-install"] a.vcc-link');
+  ok('capability link rendered with rel="noopener noreferrer"', a && a.target === '_blank' && /noopener/.test(a.rel) && a.textContent.startsWith('Guide'));
+  await view('Edit');
+
+  // ---- Many stages, uneven counts, long content ----
+  await importData(gen(12, s => s % 4, { stageTitle: 'Stage number ' }));
+  ok('12 stages: wraps onto balanced rows at 1400 px', $('.vcc-h').dataset.wrapped !== undefined && Number($('.vcc-h').dataset.cols) >= 4 && 12 % Number($('.vcc-h').dataset.cols) === 0, $('.vcc-h').dataset.cols);
+  integrity('12 stages horizontal 1400');
+  await setLayout('vertical'); integrity('12 stages vertical 1400'); await setLayout('horizontal');
+  const L = { stageTitle: LONG(80), capTitle: LONG(90), cap: { description: LONG(400), owner: LONG(80), category: LONG(40), tags: ['t'.repeat(24), 'u'.repeat(24)] }, stage: { description: LONG(280) } };
+  await importData({ ...gen(5, s => [4, 1, 0, 2, 3][s], L), title: LONG(120), subtitle: LONG(320) });
+  ok('maximum-length content imported', stored().stages[0].title.length === 80 && stored().stages[0].capabilities[0].description.length === 400);
+  integrity('long content horizontal 1400');
+  await setLayout('vertical'); integrity('long content vertical 1400'); await setLayout('horizontal');
+
+  // ---- Responsive ----
+  for (const width of [800, 390]) {
+    await load(width);
+    ok(`[${width}] opens Horizontal; layout buttons visible`, $('.vcc').dataset.layout === 'horizontal' && $$('.vcc-layout-btn').every(b => rect(b).right <= d.documentElement.clientWidth && rect(b).width > 30));
+    integrity(`long content horizontal ${width}`);
+    await setLayout('vertical'); integrity(`long content vertical ${width}`);
+    await view('Display'); integrity(`long content vertical ${width} display`); await setLayout('horizontal'); integrity(`long content horizontal ${width} display`); await view('Edit');
+  }
+  click($('[data-action="reset"]')); await wait(30); click($('[data-action="reset"]')); await wait(120);
+  await load(800);
+  ok('[800] example wraps 6 stages as 3 + 3, columns still aligned', $('.vcc-h').dataset.cols === '3' && [0, 3].every(i => Math.abs(rect($$('.vcc-h .vcc-stage')[i]).left - rect($$('.vcc-h .vcc-stage')[0]).left) < 2) && Math.abs(rect(card('cap-install')).left - rect(stage('st-install')).left) < 2);
+  integrity('example horizontal 800');
+  await setLayout('vertical');
+  ok('[800] vertical: stages beside their capabilities', rect(card('cap-market')).left > rect(stage('st-attract')).right - 1);
+  integrity('example vertical 800');
+  await load(390);
+  await view('Display');
+  const short = stage('st-attract').querySelector('.vcc-short-title'), full = stage('st-attract').querySelector('.vcc-full-title');
+  ok('[390] horizontal: one column per row, short labels shown (full title kept for screen readers)', $('.vcc-h').dataset.cols === '1' && short && getComputedStyle(short).display === 'inline' && short.textContent === 'Attract' && rect(full).width <= 1 && full.textContent === 'Attract & advise customers');
+  integrity('example horizontal 390 display');
+  await view('Edit');
+  integrity('example horizontal 390');
+  await setLayout('vertical');
+  ok('[390] vertical: each stage spans the width, its capabilities beneath it', rect(card('cap-market')).top > rect(stage('st-attract')).bottom - 1 && rect(stage('st-attract')).width > rect($('.vcc-body')).width * 0.9);
+  integrity('example vertical 390');
+
+  // ---- Persistence ----
+  await load(1400);
+  type(stage('st-attract').querySelector('textarea'), 'Persisted stage'); await wait(40);
+  await setLayout('vertical');
+  await load(1400);
+  ok('after reload: content kept; a new instance opens Horizontal again', stage('st-attract').querySelector('textarea').value === 'Persisted stage' && $('.vcc').dataset.layout === 'horizontal');
+  w.localStorage.setItem(AKEY, JSON.stringify({ ...JSON.parse(w.localStorage.getItem(AKEY)), defaultLayout: 'vertical' }));
+  await load(1400);
+  ok('an instance configured to open Vertical does so', $('.vcc').dataset.layout === 'vertical' && layoutBtn('vertical').getAttribute('aria-pressed') === 'true');
+  w.localStorage.removeItem(AKEY);
+  w.localStorage.setItem(KEY, '{"version":1,"stages":[]}');
+  await load(1400);
+  ok('invalid stored data falls back to the example', $$('.vcc-stage').length === 6);
+  w.localStorage.setItem(KEY, '{corrupt');
+  await load(1400);
+  ok('corrupt stored data falls back to the example', $$('.vcc-stage').length === 6 && $$('.vcc-card').length === 16);
+  click($('[data-action="reset"]')); await wait(30);
+  ok('Reset asks for a second click', $('[data-action="reset"]').textContent === 'Click again to reset');
+  click($('[data-action="reset"]')); await wait(100);
+  ok('Reset restores the example', stored().stages[0].title === 'Attract & advise customers');
+  click($('[data-action="undo"]')); await wait(60);
+  ok('…and Undo can bring the previous content back', $$('.vcc-stage').length === 6);
+
+  // ---- Gallery ----
+  ok('gallery nav has the five components, this one current', $$('.gl-nav-link').length === 5 && $('.gl-nav-link[aria-current=page]').textContent.includes('Value Chain'));
+  ok('no console errors', errors.length === 0, JSON.stringify(errors.slice(0, 3)));
+}
+
+run().then(() => {
+  const passed = R.filter(r => r.startsWith('PASS')).length;
+  document.getElementById('out').textContent = `SUMMARY ${passed}/${R.length} passed\n` + R.filter(r => r.startsWith('FAIL')).join('\n') + '\n---\n' + R.join('\n') + '\n' + notes.join('\n');
+}).catch(e => { document.getElementById('out').textContent = 'CRASH ' + e.stack + '\n' + R.join('\n'); });
+</script></body></html>

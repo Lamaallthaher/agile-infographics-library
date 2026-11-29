@@ -11,6 +11,7 @@ bundles the others or the development gallery.
 | 02 | **Methodology Flow & Assessment Wheel** | [`@agile-infographics/methodology-flow`](packages/methodology-flow/README.md) | A connected sequence of methodology steps (2–8) leading to a circular set of assessment dimensions (3–12). |
 | 03 | **Ecosystem & Interfaces Map** | [`@agile-infographics/ecosystem-map`](packages/ecosystem-map/README.md) | A central entity connected to any number of surrounding groups (1–12), each with its own items (0–20). It has a display-only mode and an editor. |
 | 04 | **Process Architecture Map** | [`@agile-infographics/process-architecture`](packages/process-architecture/README.md) | A four-level process hierarchy: value chains (L0), process groups (L1), processes (L2) and activities (L3), with drill-down navigation. |
+| 05 | **Value Chain & Capabilities** | [`@agile-infographics/value-chain-capabilities`](packages/value-chain-capabilities/README.md) | Value-chain stages (1–12) as connected chevrons, with the capabilities each stage requires (0–24) in aligned columns. Horizontal and Vertical layouts, switched with two buttons beside the infographic. |
 | — | Shared building blocks | [`@agile-infographics/core`](packages/core/README.md) | Theme generator, contrast helpers, icon registry, inline-editing primitives, storage helpers. Installed automatically with any component, which re-exports what clients need. |
 
 Every component shares the same principles:
@@ -45,6 +46,7 @@ npm run dev      # → http://localhost:5173
 | http://localhost:5173/#/methodology-flow | 02 · Methodology Flow & Assessment Wheel |
 | http://localhost:5173/#/ecosystem-map | 03 · Ecosystem & Interfaces Map (examples: `/it-quality`, `/digital-transformation`, `/operating-model`) |
 | http://localhost:5173/#/process-architecture | 04 · Process Architecture Map |
+| http://localhost:5173/#/value-chain-capabilities | 05 · Value Chain & Capabilities |
 
 | Command | What it does |
 |---|---|
@@ -93,10 +95,15 @@ agile-infographics-library/
 │   │       ├── renderer/            # data model + validation, layout engine, theme, EcosystemMap (display)
 │   │       ├── editor/              # state hooks, editor, group inspector, appearance and data panels
 │   │       └── index.ts             # public entry
-│   └── process-architecture/        # @agile-infographics/process-architecture: component 04
+│   ├── process-architecture/        # @agile-infographics/process-architecture: component 04
+│   │   └── src/
+│   │       ├── renderer/            # four-level data model + validation, hierarchy helpers, theme, ProcessArchitecture
+│   │       ├── editor/              # state hooks, editor, inspector, appearance and data panels
+│   │       └── index.ts             # public entry
+│   └── value-chain-capabilities/    # @agile-infographics/value-chain-capabilities: component 05
 │       └── src/
-│           ├── renderer/            # four-level data model + validation, hierarchy helpers, theme, ProcessArchitecture
-│           ├── editor/              # state hooks, editor, inspector, appearance and data panels
+│           ├── renderer/            # stage/capability data model + validation, theme, ValueChainCapabilities (both layouts)
+│           ├── editor/              # state hook with Undo, editor, inspectors, appearance and data panels
 │           └── index.ts             # public entry
 └── apps/
     └── gallery/                     # private development gallery (never published)
@@ -151,6 +158,7 @@ import { MethodologyFlowEditor, DEFAULT_METHODOLOGY } from "@agile-infographics/
   [methodology-flow](packages/methodology-flow/README.md),
   [ecosystem-map](packages/ecosystem-map/README.md),
   [process-architecture](packages/process-architecture/README.md),
+  [value-chain-capabilities](packages/value-chain-capabilities/README.md),
   [core](packages/core/README.md).
 
 ### Distribution
@@ -454,6 +462,61 @@ full data model, props and appearance options.
 
 ---
 
+## Component 05 — Value Chain & Capabilities
+
+The stages through which an organisation delivers value, and the capabilities
+each stage requires, in two layouts of the same data:
+
+- **Horizontal (default):** the stages run left to right as interlocking
+  chevrons, led by a "Value chain" row header. Each stage's capabilities sit
+  in an aligned column beneath it, next to a tall "Capabilities" header, and
+  card N of every stage shares a row. The first card of each column is capped
+  in the stage colour. When space runs out, the stages wrap onto balanced rows
+  (3 + 3, never 5 + 1).
+- **Vertical:** a top-to-bottom chain of downward chevrons, with each stage's
+  capabilities grouped beside it as a grid or a list. In narrow containers
+  they hang beneath the stage on a spine in its colour.
+
+Two buttons, **Horizontal** and **Vertical**, sit beside the title (not in the
+Appearance panel). They switch the layout at once without losing the
+selection, edits or Undo history. A new instance always opens in Horizontal
+unless it is configured otherwise.
+
+- **Content:**
+  - Any number of stages (1–12) and capabilities (0–24 per stage).
+  - **A stage** has a title, description, short label, icon, colour, category,
+    tags, details and links.
+  - **A capability** has a title, description, code, icon, category, owner,
+    status, tags, details and links.
+  - Capabilities belong to their stage, so they move with it.
+- **Display and editing:**
+  - `ValueChainCapabilities` (`/renderer`) is display only. It has selection
+    and keyboard navigation.
+  - `ValueChainCapabilitiesEditor` edits everything in place. Stages and
+    capabilities can be added, inserted, reordered and deleted, and a
+    capability can be moved to another stage.
+  - Undo covers every change (button or <kbd>Ctrl</kbd> + <kbd>Z</kbd>).
+  - The editor also has an inspector for the selected stage or capability, an
+    Appearance panel, JSON import / export and a `readOnly` mode.
+- **Gallery:** a fictional home-energy company with six stages and 16
+  capabilities (3 / 4 / 2 / 3 / 3 / 1), with an Edit / Display toggle.
+
+```tsx
+import { ValueChainCapabilitiesEditor, ValueChainCapabilities } from "@agile-infographics/value-chain-capabilities";
+
+<ValueChainCapabilitiesEditor defaultData={myValueChain} storageKey="project-e.value-chain" />
+<ValueChainCapabilities data={myValueChain} appearance={{ scheme: "dark", defaultLayout: "vertical" }} />
+```
+
+**Storage** (gallery):
+- content: `agile-infographics.value-chain-capabilities.v1`
+- appearance: `agile-infographics.value-chain-capabilities.v1.appearance`
+
+See the [package README](packages/value-chain-capabilities/README.md) for the
+full data model, props and appearance options.
+
+---
+
 ## Smart theme customisation (shared)
 
 `packages/core/src/theme/` turns one base colour into a complete, semantic
@@ -474,9 +537,10 @@ palette that any component can map onto its own CSS variables.
    chosen automatically by `readableOn()`.
 5. **Map to the component.** Each component has an adapter:
    `paletteToWheelTheme()` (component 01), `paletteToMethodologyTheme()`
-   (component 02), `paletteToEcosystemTheme()` (component 03) and
-   `paletteToProcessTheme()` (component 04); the last two add a secondary
-   colour and dark or light schemes. Components contain no theme colours.
+   (component 02), `paletteToEcosystemTheme()` (component 03),
+   `paletteToProcessTheme()` (component 04) and `paletteToValueChainTheme()`
+   (component 05); the last three add a secondary colour and dark or light
+   schemes. Components contain no theme colours.
 
 ### Methodology Flow appearance
 
@@ -573,6 +637,12 @@ palette that any component can map onto its own CSS variables.
     processes (hand-offs across groups) are not drawn.
   - Activities are shown as an ordered sequence, not as a branching
     flowchart.
+- Value Chain & Capabilities:
+  - Up to 12 stages and 24 capabilities per stage.
+  - A capability belongs to exactly one stage. Capabilities shared by several
+    stages are entered once per stage.
+  - The chosen layout is not stored; a new instance opens in the opening
+    layout set under Appearance (Horizontal by default).
 - Some manual colour overrides can reduce contrast. They are flagged in the
   Appearance panel, not blocked.
 - The browser test suites (`npm test`) run locally and need an installed
