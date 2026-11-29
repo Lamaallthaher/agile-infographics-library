@@ -1,0 +1,180 @@
+<!doctype html><html><body style="margin:0;background:#fff">
+<iframe id="f" style="border:0;width:1400px;height:900px"></iframe>
+<pre id="out" style="font:13px monospace;white-space:pre-wrap">waiting</pre>
+<script>
+// Responsibility Matrix appearance: light default, every text pair and code chip readable across
+// 9 presets × light / dark, layout unchanged by colours, custom and invalid colours, secondary
+// colour, overrides with automatic contrast, custom code colours and warnings, code shapes, lines,
+// spacing, text size, heading weight, short role headers, optional columns and blocks,
+// persistence and Reset appearance.
+const KEY = 'agile-infographics.responsibility-matrix.v1', AKEY = KEY + '.appearance';
+const f = document.getElementById('f'); const R = []; const errors = [];
+const ok = (n, c, extra = '') => R.push((c ? 'PASS ' : 'FAIL ') + n + (c ? '' : '  ' + extra));
+const wait = ms => new Promise(r => setTimeout(r, ms));
+let d, w;
+function load(width = 1400) {
+  f.style.width = width + 'px';
+  return new Promise(res => {
+    f.onload = async () => {
+      d = f.contentDocument; w = f.contentWindow;
+      w.addEventListener('error', e => errors.push(String(e.message)));
+      const ce = w.console.error; w.console.error = (...a) => { errors.push(a.join(' ')); ce.apply(w.console, a); };
+      for (let i = 0; i < 60 && !d.querySelector('.rm'); i++) await wait(100);
+      const st = d.createElement('style'); st.textContent = '*{transition:none!important;animation:none!important}'; d.head.appendChild(st);
+      await wait(250); res();
+    };
+    f.src = '/index.html?' + Math.random() + '#/responsibility-matrix';
+  });
+}
+const $ = s => d.querySelector(s), $$ = s => [...d.querySelectorAll(s)];
+const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+const setColor = async (input, hex) => { Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, 'value').set.call(input, hex); input.dispatchEvent(new w.Event('input', { bubbles: true })); await wait(80); };
+const seg = (label, text) => [...d.querySelectorAll(`[role="group"][aria-label="${label}"] button`)].find(b => b.textContent.trim() === text);
+const pickSeg = async (label, text) => { click(seg(label, text)); await wait(80); };
+const look = () => JSON.parse(w.localStorage.getItem(AKEY));
+const stored = () => w.localStorage.getItem(KEY);
+const panel = () => $('[data-panel="appearance"]');
+const rect = el => el.getBoundingClientRect();
+const css = (el, p) => getComputedStyle(el)[p];
+const rgb = s => { const v = s.replace(/^color\(srgb/, '').match(/[\d.]+/g).map(Number).slice(0, 3); return s.startsWith('color(srgb') ? v.map(x => x * 255) : v; };
+const lum = c => { const [r, g, b] = rgb(c).map(x => { x /= 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+const bgOf = el => { let e = el; while (e) { const c = getComputedStyle(e).backgroundColor; if (c && c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') return c; e = e.parentElement; } return 'rgb(255, 255, 255)'; };
+const pair = (name, el) => [name, cr(css(el, 'color'), bgOf(el))];
+/** Every rendered text / background pair that matters, with its contrast. */
+function textPairs() {
+  const p = [
+    pair('title', $('.rm-title')), pair('subtitle', $('.rm-subtitle')), pair('legend', $('.rm-legend-label')),
+    pair('column header', $('.rm-role-h')), pair('activity header', $('.rm-act-h')), pair('process row', $('.rm-sec')),
+    pair('activity', $('.rm-act-name')), pair('reference', $('.rm-ref')), pair('stats', $('.rm-stats')),
+  ];
+  $$('.rm-legend .rm-chip').forEach(c => p.push(['chip ' + c.dataset.code, cr(css(c, 'color'), css(c, 'backgroundColor'))]));
+  return p;
+}
+const geometry = () => JSON.stringify([$$('.rm-row').length, $$('.rm-role-h').map(h => Math.round(rect(h).width)), Math.round(rect($('.rm-act')).width)]);
+const PRESETS = ['Navy', 'Ocean', 'Teal', 'Emerald', 'Indigo', 'Plum', 'Crimson', 'Amber', 'Graphite'];
+
+async function run() {
+  localStorage.removeItem(KEY); localStorage.removeItem(AKEY);
+  await load(1400);
+  await (async () => { click([...d.querySelectorAll('.gl-view button')].find(b => b.textContent.trim() === 'Display')); await wait(150); })();
+  const content0 = stored();
+  const geo0 = geometry();
+
+  // ---- Default: a light report page ----
+  ok('default: white page, deep column headers, light process rows', css($('.rm'), 'backgroundColor') === 'rgb(255, 255, 255)' && lum(css($('.rm-role-h'), 'backgroundColor')) < 0.08 && lum(css($('.rm-sec'), 'backgroundColor')) > 0.8);
+  ok('default: dark text on light surfaces, subtle row rules, no heavy shadows', lum(css($('.rm-act-name'), 'color')) < 0.08 && css($('.rm-act'), 'borderBottomStyle') === 'solid' && css($('.rm'), 'boxShadow') === 'none');
+  ok('default: an accent rule under the title', rect($('.rm-rule')).width > 40 && rect($('.rm-rule')).top > rect($('.rm-title')).bottom - 1 && lum(css($('.rm-rule'), 'backgroundColor')) < 0.4);
+  ok('default: every text pair and chip ≥ 4.5:1', textPairs().every(([, r]) => r >= 4.5), JSON.stringify(textPairs().filter(([, r]) => r < 4.5)));
+
+  // ---- Presets × schemes ----
+  click([...d.querySelectorAll('.gl-view button')].find(b => b.textContent.trim() === 'Edit')); await wait(150);
+  const failures = []; let geoSame = true;
+  for (const scheme of ['Light', 'Dark']) {
+    await pickSeg('Colour scheme', scheme);
+    for (const name of PRESETS) {
+      await pickSeg('Theme presets', name);
+      textPairs().forEach(([n, r]) => { if (r < 4.5) failures.push(`${scheme}/${name}/${n}:${r.toFixed(2)}`); });
+      if (!/All text and codes meet/.test($('[data-contrast-report]').textContent)) failures.push(`${scheme}/${name}: report warns`);
+      click($('.rm-role-chip[data-role="r-qa"]')); await wait(40);
+      const note = $('.rm-role-note'); const on = $('.rm-cell.is-on .rm-chip');
+      if (cr(css(note, 'color'), css(note, 'backgroundColor')) < 4.5) failures.push(`${scheme}/${name}/role note`);
+      if (on && cr(css(on, 'color'), css(on, 'backgroundColor')) < 4.5) failures.push(`${scheme}/${name}/highlighted chip`);
+      click($('.rm-role-chip')); await wait(30);
+    }
+  }
+  ok('9 presets × light / dark: every text, chip and highlight ≥ 4.5:1 and the report agrees', failures.length === 0, JSON.stringify(failures.slice(0, 6)));
+  await pickSeg('Colour scheme', 'Dark');
+  ok('dark scheme: dark page with light text', lum(css($('.rm'), 'backgroundColor')) < 0.08 && lum(css($('.rm-act-name'), 'color')) > 0.5 && look().scheme === 'dark');
+  await pickSeg('Colour scheme', 'Light'); await pickSeg('Theme presets', 'Navy');
+  click([...d.querySelectorAll('.gl-view button')].find(b => b.textContent.trim() === 'Display')); await wait(150);
+  ok('colours never change the layout', geometry() === geo0, geometry() + ' vs ' + geo0);
+  click([...d.querySelectorAll('.gl-view button')].find(b => b.textContent.trim() === 'Edit')); await wait(150);
+  ok('appearance never changes the content', stored() === content0);
+
+  // ---- Custom colours ----
+  const hex = panel().querySelector('.te-hex');
+  await setColor(hex, '#8a2be2');
+  ok('custom primary HEX regenerates the theme (headers follow it)', look().base === '#8a2be2' && look().preset === null && textPairs().every(([, r]) => r >= 4.5));
+  await setColor(hex, '#12zz');
+  ok('invalid HEX is flagged and never applied', hex.getAttribute('aria-invalid') === 'true' && look().base === '#8a2be2');
+  hex.blur(); await wait(40);
+  const ruleBefore = css($('.rm-rule'), 'backgroundColor'); const aBefore = css($('.rm-legend .rm-chip[data-code="A"]'), 'backgroundColor');
+  await setColor(panel().querySelector('input[aria-label="Secondary colour"]'), '#0f766e');
+  ok('secondary colour drives the title rule and the accountable codes', look().secondary === '#0f766e' && css($('.rm-rule'), 'backgroundColor') !== ruleBefore && css($('.rm-legend .rm-chip[data-code="A"]'), 'backgroundColor') !== aBefore && css($('.rm-legend .rm-chip[data-code="A/R"]'), 'backgroundColor') === css($('.rm-legend .rm-chip[data-code="A"]'), 'backgroundColor'));
+  click(panel().querySelector('[data-action="reset-appearance"]')); await wait(80);
+  ok('Reset appearance restores the default and keeps the content', look().base === '#1f4670' && look().secondary === null && stored() === content0);
+
+  // ---- Overrides ----
+  const ov = k => panel().querySelector(`[data-override="${k}"] input`);
+  await setColor(ov('accountable'), '#ffd166');
+  const a = $('.rm-legend .rm-chip[data-code="A"]');
+  ok('override: a light accountable colour gets dark text automatically', css(a, 'backgroundColor') === 'rgb(255, 209, 102)' && cr(css(a, 'color'), css(a, 'backgroundColor')) >= 4.5 && lum(css(a, 'color')) < 0.1);
+  await setColor(ov('header'), '#e8eef5');
+  ok('override: light column headers get dark header text', cr(css($('.rm-role-h'), 'color'), css($('.rm-role-h'), 'backgroundColor')) >= 4.5 && lum(css($('.rm-role-h'), 'color')) < 0.1);
+  await setColor(ov('text'), '#f2f2f2');
+  ok('override: unreadable body text is corrected for the surface', cr(css($('.rm-act-name'), 'color'), bgOf($('.rm-act'))) >= 4.5);
+  ok('overrides are counted in the panel', /3 customised/.test(panel().textContent));
+  click(panel().querySelector('[data-override="accountable"] .te-link')); await wait(60);
+  ok('"Auto" removes one override', !('accountable' in look().overrides) && Object.keys(look().overrides).length === 2);
+  click(panel().querySelector('[data-action="reset-appearance"]')); await wait(80);
+
+  // ---- Code colours ----
+  const codeRow = id => $(`[data-code-row="${id}"]`);
+  await setColor(codeRow('C').querySelector('input[type="color"]'), '#777777');
+  ok('a custom code colour is kept as chosen and its contrast reported', css($('.rm-legend .rm-chip[data-code="C"]'), 'backgroundColor') === 'rgb(119, 119, 119)' && /Code C \(Consulted\)/.test($('[data-contrast-report]').textContent));
+  await setColor(codeRow('C').querySelector('input[type="color"]'), '#5b8def');
+  ok('a readable custom code colour clears the warning', /All text and codes meet/.test($('[data-contrast-report]').textContent));
+  click([...codeRow('C').querySelectorAll('.te-link')].find(b => b.textContent.includes('Theme colour'))); await wait(60);
+  ok('"Theme colour" restores the generated colour', JSON.parse(stored()).codes.find(c => c.id === 'C').color === null);
+
+  // ---- Shapes, lines, spacing, type ----
+  await pickSeg('Code shape', 'Square');
+  const sq = parseFloat(css($('.rm-legend .rm-chip'), 'borderTopLeftRadius'));
+  await pickSeg('Code shape', 'Pill');
+  ok('code shape: square vs pill', sq < 3 && parseFloat(css($('.rm-legend .rm-chip'), 'borderTopLeftRadius')) > 8);
+  await pickSeg('Lines', 'Grid');
+  ok('lines: a full grid adds column rules', css($('.rm-row .rm-cell'), 'borderRightStyle') === 'solid');
+  await pickSeg('Lines', 'Rows');
+  ok('lines: rows only by default', css($('.rm-row .rm-cell'), 'borderRightStyle') === 'none');
+  await pickSeg('Spacing', 'Compact'); const hC = rect($('.rm-row')).height;
+  await pickSeg('Spacing', 'Spacious'); const hS = rect($('.rm-row')).height;
+  ok('spacing: compact rows are shorter than spacious rows', hC < hS - 4, `${hC} / ${hS}`);
+  await pickSeg('Spacing', 'Comfortable');
+  const fs0 = parseFloat(css($('.rm-act-name'), 'fontSize'));
+  await pickSeg('Text size', 'XL');
+  ok('text size scales the whole matrix', parseFloat(css($('.rm-act-name'), 'fontSize')) > fs0 * 1.15);
+  await pickSeg('Text size', 'M');
+  await pickSeg('Heading weight', 'Heavy');
+  ok('heading weight', css($('.rm-title'), 'fontWeight') === '800');
+  await pickSeg('Heading weight', 'Bold');
+  click([...d.querySelectorAll('.gl-view button')].find(b => b.textContent.trim() === 'Display')); await wait(150);
+  ok('full role names in the column headers by default', $('.rm-role-h[data-role="r-qa"]').textContent.trim() === 'Quality Assurance');
+  click([...d.querySelectorAll('.gl-view button')].find(b => b.textContent.trim() === 'Edit')); await wait(150);
+  await pickSeg('Role headers', 'Short names');
+  click([...d.querySelectorAll('.gl-view button')].find(b => b.textContent.trim() === 'Display')); await wait(150);
+  ok('short role headers use the short name (full name kept for screen readers) and narrower columns', /^QA\s*\(Quality Assurance\)$/.test($('.rm-role-h[data-role="r-qa"]').textContent.trim()) && rect($('.rm-role-h')).width < JSON.parse(geo0)[1][0]);
+  click([...d.querySelectorAll('.gl-view button')].find(b => b.textContent.trim() === 'Edit')); await wait(150);
+  await pickSeg('Role headers', 'Full names');
+
+  // ---- Optional columns and blocks ----
+  await pickSeg('Reference column', 'Hide');
+  ok('reference column can be hidden; the activity column then sticks at the left edge', !$('.rm-ref') && !$('.rm-ref-h') && css($('.rm-act'), 'left') === '0px');
+  await pickSeg('Reference column', 'Show');
+  await pickSeg('Descriptions', 'Show');
+  ok('descriptions: an editable description under every activity', $$('.rm-row textarea.rm-act-desc').length === 19);
+  await pickSeg('Descriptions', 'Hide');
+  await pickSeg('Legend', 'Hide'); await pickSeg('Filters', 'Hide'); await pickSeg('Summary', 'Hide'); await pickSeg('Assignment checks', 'Hide');
+  ok('legend, filters, summary and checks can each be hidden', !$('.rm-legend') && !$('.rm-filters') && !$('.rm-stats') && !$('.rm-checks') && !!$('.rm-table'));
+  await load(1400);
+  ok('appearance persists after reload', !$('.rm-legend') && !$('.rm-filters') && look().showChecks === false);
+  click(panel().querySelector('[data-action="reset-appearance"]')); await wait(80);
+  ok('Reset appearance brings everything back (gallery default: checks on)', !!$('.rm-legend') && !!$('.rm-filters') && !!$('.rm-checks') && stored() === content0);
+  ok('no console errors', errors.length === 0, JSON.stringify(errors.slice(0, 3)));
+}
+
+run().then(() => {
+  const passed = R.filter(r => r.startsWith('PASS')).length;
+  document.getElementById('out').textContent = `SUMMARY ${passed}/${R.length} passed\n` + R.filter(r => r.startsWith('FAIL')).join('\n') + '\n---\n' + R.join('\n');
+}).catch(e => { document.getElementById('out').textContent = 'CRASH ' + e.stack + '\n' + R.join('\n'); });
+</script></body></html>

@@ -12,6 +12,7 @@ bundles the others or the development gallery.
 | 03 | **Ecosystem & Interfaces Map** | [`@agile-infographics/ecosystem-map`](packages/ecosystem-map/README.md) | A central entity connected to any number of surrounding groups (1–12), each with its own items (0–20). It has a display-only mode and an editor. |
 | 04 | **Process Architecture Map** | [`@agile-infographics/process-architecture`](packages/process-architecture/README.md) | A four-level process hierarchy: value chains (L0), process groups (L1), processes (L2) and activities (L3), with drill-down navigation. |
 | 05 | **Value Chain & Capabilities** | [`@agile-infographics/value-chain-capabilities`](packages/value-chain-capabilities/README.md) | Value-chain stages (1–12) as connected chevrons, with the capabilities each stage requires (0–24) in aligned columns. Horizontal and Vertical layouts, switched with two buttons beside the infographic. |
+| 06 | **Responsibility Matrix (RACI)** | [`@agile-infographics/responsibility-matrix`](packages/responsibility-matrix/README.md) | Who is responsible, accountable, consulted and informed for each activity: roles (1–20) as columns, activities grouped by process as rows, configurable codes. Role and process filters, search, assignment checks, and activity cards on phones. |
 | — | Shared building blocks | [`@agile-infographics/core`](packages/core/README.md) | Theme generator, contrast helpers, icon registry, inline-editing primitives, storage helpers. Installed automatically with any component, which re-exports what clients need. |
 
 Every component shares the same principles:
@@ -47,6 +48,7 @@ npm run dev      # → http://localhost:5173
 | http://localhost:5173/#/ecosystem-map | 03 · Ecosystem & Interfaces Map (examples: `/it-quality`, `/digital-transformation`, `/operating-model`) |
 | http://localhost:5173/#/process-architecture | 04 · Process Architecture Map |
 | http://localhost:5173/#/value-chain-capabilities | 05 · Value Chain & Capabilities |
+| http://localhost:5173/#/responsibility-matrix | 06 · Responsibility Matrix (RACI) |
 
 | Command | What it does |
 |---|---|
@@ -100,10 +102,15 @@ agile-infographics-library/
 │   │       ├── renderer/            # four-level data model + validation, hierarchy helpers, theme, ProcessArchitecture
 │   │       ├── editor/              # state hooks, editor, inspector, appearance and data panels
 │   │       └── index.ts             # public entry
-│   └── value-chain-capabilities/    # @agile-infographics/value-chain-capabilities: component 05
+│   ├── value-chain-capabilities/    # @agile-infographics/value-chain-capabilities: component 05
+│   │   └── src/
+│   │       ├── renderer/            # stage/capability data model + validation, theme, ValueChainCapabilities (both layouts)
+│   │       ├── editor/              # state hook with Undo, editor, inspectors, appearance and data panels
+│   │       └── index.ts             # public entry
+│   └── responsibility-matrix/       # @agile-infographics/responsibility-matrix: component 06
 │       └── src/
-│           ├── renderer/            # stage/capability data model + validation, theme, ValueChainCapabilities (both layouts)
-│           ├── editor/              # state hook with Undo, editor, inspectors, appearance and data panels
+│           ├── renderer/            # RACI data model + validation, filters, checks, theme, ResponsibilityMatrix (table + cards)
+│           ├── editor/              # state hook with Undo, editor, code menu, inspectors, codes, appearance and data panels
 │           └── index.ts             # public entry
 └── apps/
     └── gallery/                     # private development gallery (never published)
@@ -159,6 +166,7 @@ import { MethodologyFlowEditor, DEFAULT_METHODOLOGY } from "@agile-infographics/
   [ecosystem-map](packages/ecosystem-map/README.md),
   [process-architecture](packages/process-architecture/README.md),
   [value-chain-capabilities](packages/value-chain-capabilities/README.md),
+  [responsibility-matrix](packages/responsibility-matrix/README.md),
   [core](packages/core/README.md).
 
 ### Distribution
@@ -517,6 +525,59 @@ full data model, props and appearance options.
 
 ---
 
+## Component 06 — Responsibility Matrix (RACI)
+
+Who does what for each activity: roles across the top, activities grouped by
+process (or any other kind of section) down the side, and in each cell the code
+of that role's part. A light, report-style table by default.
+
+- **Content:**
+  - 1–20 roles, 1–40 sections, up to 40 activities per section and 300 in
+    total.
+  - **A role** has a name, short name, description and group (consecutive roles
+    of one group share a header).
+  - **A section** has a name, reference and description; **an activity** has a
+    name, description and reference, plus its assignments: role id → code id.
+    A cell holds at most one code, and nothing depends on column positions.
+  - **Codes are configurable.** The default set is R, A, C, I and the combined
+    A/R (one role both accountable and responsible). Each code has a label,
+    description, colour and meaning, which drives the checks; any other scheme
+    (RASCI, DACI…) can be defined.
+- **Reading the matrix:**
+  - Highlight a role (buttons or column headers) to see its column, its share
+    of the activities with a breakdown by code, and, optionally, only its
+    activities.
+  - Filter by section, search activities, Clear filters.
+  - Optional assignment checks: no or several accountable roles, no responsible
+    role, unassigned activities, roles with no part.
+  - Wide matrices scroll sideways inside their frame with the reference and
+    activity columns pinned. On phones each activity becomes a card listing
+    only the roles involved.
+- **Editing:** `ResponsibilityMatrixEditor` edits names in place; each cell is a
+  button with a shared code list (or type a code letter, Delete to clear,
+  arrow keys to move). Roles, sections and activities can be added, reordered
+  and deleted; activities can move to another section. Inspectors, codes and
+  labels panel, Appearance panel, JSON import / export, Undo (button or
+  <kbd>Ctrl</kbd> + <kbd>Z</kbd>) and a `readOnly` mode.
+- **Gallery:** a fictional logistics company's customer-portal programme: 8
+  roles in 3 groups, 6 processes, 19 activities, with an Edit / Display toggle.
+
+```tsx
+import { ResponsibilityMatrixEditor, ResponsibilityMatrix } from "@agile-infographics/responsibility-matrix";
+
+<ResponsibilityMatrixEditor defaultData={myRaci} storageKey="project-f.raci" />
+<ResponsibilityMatrix data={myRaci} appearance={{ showChecks: true }} maxHeight="70vh" />
+```
+
+**Storage** (gallery):
+- content: `agile-infographics.responsibility-matrix.v1`
+- appearance: `agile-infographics.responsibility-matrix.v1.appearance`
+
+See the [package README](packages/responsibility-matrix/README.md) for the
+full data model, props and appearance options.
+
+---
+
 ## Smart theme customisation (shared)
 
 `packages/core/src/theme/` turns one base colour into a complete, semantic
@@ -538,9 +599,10 @@ palette that any component can map onto its own CSS variables.
 5. **Map to the component.** Each component has an adapter:
    `paletteToWheelTheme()` (component 01), `paletteToMethodologyTheme()`
    (component 02), `paletteToEcosystemTheme()` (component 03),
-   `paletteToProcessTheme()` (component 04) and `paletteToValueChainTheme()`
-   (component 05); the last three add a secondary colour and dark or light
-   schemes. Components contain no theme colours.
+   `paletteToProcessTheme()` (component 04), `paletteToValueChainTheme()`
+   (component 05) and `paletteToMatrixTheme()` (component 06); the last four
+   add a secondary colour and dark or light schemes. Components contain no
+   theme colours.
 
 ### Methodology Flow appearance
 
@@ -643,6 +705,15 @@ palette that any component can map onto its own CSS variables.
     stages are entered once per stage.
   - The chosen layout is not stored; a new instance opens in the opening
     layout set under Appearance (Horizontal by default).
+- Responsibility Matrix (RACI):
+  - Up to 20 roles and 300 activities. Opening the editor takes longer for very
+    large matrices (about 3 s for 8 roles × 50 activities; about 11 s for the
+    maximum 20 × 300 on a typical laptop), because each in-place text field
+    measures its height once when it appears. Display mode and editing once
+    open stay fast.
+  - On phones the editor keeps the (sideways-scrolling) table; display mode
+    switches to activity cards.
+  - Process groups cannot be collapsed; use the section filter or search.
 - Some manual colour overrides can reduce contrast. They are flagged in the
   Appearance panel, not blocked.
 - The browser test suites (`npm test`) run locally and need an installed

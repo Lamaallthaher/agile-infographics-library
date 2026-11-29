@@ -1,0 +1,393 @@
+<!doctype html><html><body style="margin:0;background:#fff">
+<iframe id="f" style="border:0;width:1400px;height:900px"></iframe>
+<pre id="out" style="font:13px monospace;white-space:pre-wrap">waiting</pre>
+<script>
+// Responsibility Matrix (RACI): data model and validation, table rendering (roles as columns,
+// activities grouped by section, codes in cells), legend, summary and checks, role / section /
+// search filters and keyboard, responsive table and card views, in-place editing of roles,
+// sections, activities and cells (add / reorder / move / delete, Undo), inspectors, codes,
+// JSON import, large and long data, persistence.
+const KEY = 'agile-infographics.responsibility-matrix.v1', AKEY = KEY + '.appearance';
+const f = document.getElementById('f'); const R = []; const errors = []; const notes = [];
+const ok = (n, c, extra = '') => R.push((c ? 'PASS ' : 'FAIL ') + n + (c ? '' : '  ' + extra));
+const wait = ms => new Promise(r => setTimeout(r, ms));
+let d, w;
+function load(width = 1400) {
+  f.style.width = width + 'px';
+  return new Promise(res => {
+    f.onload = async () => {
+      d = f.contentDocument; w = f.contentWindow;
+      w.addEventListener('error', e => errors.push(String(e.message)));
+      const ce = w.console.error; w.console.error = (...a) => { errors.push(a.join(' ')); ce.apply(w.console, a); };
+      for (let i = 0; i < 60 && !d.querySelector('.rm'); i++) await wait(100);
+      const st = d.createElement('style'); st.textContent = '*{transition:none!important;animation:none!important}'; d.head.appendChild(st);
+      await wait(250); res();
+    };
+    f.src = '/index.html?' + Math.random() + '#/responsibility-matrix';
+  });
+}
+const $ = s => d.querySelector(s), $$ = s => [...d.querySelectorAll(s)];
+function type(el, text) {
+  el.focus();
+  const proto = el.tagName === 'TEXTAREA' ? w.HTMLTextAreaElement.prototype : el.tagName === 'SELECT' ? w.HTMLSelectElement.prototype : w.HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, text);
+  el.dispatchEvent(new w.Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+}
+function check(el, on) { if (el.checked !== on) el.click(); }
+const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+const key = (el, k, extra = {}) => el.dispatchEvent(new w.KeyboardEvent('keydown', { key: k, bubbles: true, ...extra }));
+const stored = () => JSON.parse(w.localStorage.getItem(KEY));
+const acts = () => stored().sections.flatMap(s => s.activities);
+const act = id => acts().find(a => a.id === id);
+const row = id => $(`tr[data-activity="${id}"]`);
+const cell = (a, r) => $(`tr[data-activity="${a}"] td[data-role="${r}"]`);
+const tool = (id, a) => $(`[data-tools-for="${id}"] [data-action="${a}"]`);
+const inspector = () => $('[data-inspector]');
+const inputIn = (scope, label) => [...scope.querySelectorAll('label')].find(l => l.textContent.trim().startsWith(label))?.control;
+const view = async name => { click($$('.gl-view button').find(b => b.textContent.trim() === name)); await wait(200); };
+const seg = (label, text) => [...d.querySelectorAll(`[role="group"][aria-label="${label}"] button`)].find(b => b.textContent.trim() === text);
+const rect = el => el.getBoundingClientRect();
+const rows = () => $$('.rm-row');
+const chipFor = id => $(`.rm-legend .rm-chip[data-code="${id}"]`);
+const cellBtn = (a, r) => cell(a, r).querySelector('[data-cell]');
+async function setCode(a, r, code) { click(cellBtn(a, r)); await wait(50); click($(`.rme-menu [data-code-option="${code}"]`)); await wait(70); }
+/** rgb()/rgba() (0–255) or color(srgb …) (0–1) → [r, g, b] in 0–255. */
+const rgb = s => { const v = s.replace(/^color\(srgb/, '').match(/[\d.]+/g).map(Number).slice(0, 3); return s.startsWith('color(srgb') ? v.map(x => x * 255) : v; };
+const lum = c => { const [r, g, b] = rgb(c).map(x => { x /= 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+const bgOf = el => { let e = el; while (e) { const c = getComputedStyle(e).backgroundColor; if (c && c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') return c; e = e.parentElement; } return 'rgb(255, 255, 255)'; };
+
+/** Nothing spills out of the page; text inside cells never overflows its cell. */
+function integrity(tag) {
+  const bad = [];
+  const de = d.documentElement; if (de.scrollWidth > de.clientWidth + 1) bad.push(`page h-overflow ${de.scrollWidth}>${de.clientWidth}`);
+  const box = rect($('.rm'));
+  $$('.rm > *:not(.rm-vh)').forEach(e => { const r = rect(e); if (r.right > box.right + 1 || r.left < box.left - 1) bad.push('outside ' + e.className); });
+  $$('.rm-act-name, .rm-role-btn, .rm-card-name, .rm-sec-name').forEach(e => { if (e.scrollWidth > e.clientWidth + 2) bad.push('text overflow ' + e.className); });
+  $$('.rm textarea').forEach(t => { if (t.scrollHeight > t.clientHeight + 2) bad.push('clipped ' + t.getAttribute('aria-label')); });
+  ok(`[${tag}] nothing overflowing the page or clipped`, bad.length === 0, JSON.stringify([...new Set(bad)].slice(0, 6)));
+}
+
+async function importData(obj) {
+  const ta = $('[data-panel="data"] textarea:not([readonly])');
+  type(ta, typeof obj === 'string' ? obj : JSON.stringify(obj)); await wait(30);
+  click($('[data-action="import"]')); await wait(250);
+  return $('[data-panel="data"] .rme-report').textContent;
+}
+const CODES = ['R', 'A', 'C', 'I', 'A/R'];
+const gen = (roles, sections, perSection, extra = {}) => ({
+  title: extra.title ?? 'Generated',
+  roles: Array.from({ length: roles }, (_, r) => ({ id: `r${r}`, name: (extra.roleName ?? 'Role ') + r })),
+  sections: Array.from({ length: sections }, (_, s) => ({
+    id: `s${s}`, reference: String(s + 1), name: (extra.sectionName ?? 'Section ') + s,
+    activities: Array.from({ length: perSection }, (_, a) => ({ id: `s${s}a${a}`, name: (extra.activityName ?? 'Activity ') + a,
+      assignments: Object.fromEntries(Array.from({ length: roles }, (_, r) => [`r${r}`, r === 0 ? 'A' : r === 1 ? 'R' : (r + a) % 3 ? '' : CODES[2 + ((r + a) % 2)]]).filter(([, c]) => c)) })),
+  })),
+});
+const LONG = n => ('Lengthy wording with a verylongunbrokenwordthatmustwrapsafelyinsidethecell and more ').repeat(30).slice(0, n);
+
+async function run() {
+  localStorage.removeItem(KEY); localStorage.removeItem(AKEY);
+  await load(1400);
+  const s0 = stored();
+
+  // ---- Data and rendering ----
+  ok('example: 8 roles, 6 processes, 19 activities (3/3/3/3/4/3)', s0.roles.length === 8 && s0.sections.length === 6 && s0.sections.map(s => s.activities.length).join() === '3,3,3,3,4,3');
+  ok('the stored data is the normalised form (codes, labels, complete fields)', s0.version === 1 && s0.codes.map(c => c.id).join() === 'R,A,C,I,A/R' && s0.sectionLabel === 'Process' && s0.sectionsLabel === 'Processes' && acts().every(a => typeof a.description === 'string' && typeof a.reference === 'string'));
+  ok('opens as a table on a wide screen, light background', $('.rm').dataset.view === 'table' && !!$('table.rm-table') && lum(getComputedStyle($('.rm')).backgroundColor) > 0.9 && $('.rm').dataset.scheme === 'light');
+  ok('the table has a caption describing its structure', /19 activities in rows, grouped by process; 8 roles in columns/.test($('.rm-table caption').textContent));
+  const heads = $$('.rm-head-row th.rm-role-h');
+  ok('roles are the columns, in data order, as column headers', heads.length === 8 && heads.map(h => h.dataset.role).join() === s0.roles.map(r => r.id).join() && heads.every(h => h.getAttribute('scope') === 'col') && heads[0].textContent.includes('Executive Sponsor'));
+  ok('reference and activity column headers use the configured labels', $('.rm-ref-h').textContent.trim() === 'Process ID' && $('.rm-act-h').textContent.trim() === 'Activity');
+  const groups = $$('.rm-group');
+  ok('consecutive roles of one group share a header (Governance 2, Delivery 4, Operations 2)', groups.map(g => `${g.textContent}:${g.colSpan}`).join() === 'Governance:2,Delivery:4,Operations:2' && groups.every(g => g.getAttribute('scope') === 'colgroup'));
+  const bodies = $$('.rm-table tbody');
+  ok('one row group per process, with a header row spanning the table', bodies.length === 6 && bodies.every((b, i) => b.dataset.section === s0.sections[i].id && b.querySelector('.rm-sec').getAttribute('scope') === 'colgroup' && b.querySelector('.rm-sec').colSpan === 10));
+  ok('process headers show reference and name (editable in place)', bodies[0].querySelector('textarea.rm-sec-ref').value === '1.1' && bodies[0].querySelector('textarea.rm-sec-name').value === 'Initiate and plan the programme');
+  ok('activities are rows (row headers) under their process, in order', rows().length === 19 && s0.sections.every(s => [...$(`tbody[data-section="${s.id}"]`).querySelectorAll('.rm-row')].map(r => r.dataset.activity).join() === s.activities.map(a => a.id).join()) && rows().every(r => r.querySelector('th.rm-act').getAttribute('scope') === 'row'));
+  ok('the reference column falls back to the process reference', row('a-case').querySelector('.rm-ref').textContent.trim() === '1.1' && row('a-benefits').querySelector('.rm-ref').textContent.trim() === '3.2');
+  const allCellsMatch = acts().every(a => s0.roles.every(r => { const c = cell(a.id, r.id); const code = a.assignments[r.id]; const chip = c.querySelector('.rm-chip'); return code ? chip?.dataset.code === code && c.dataset.code === code : !chip && !c.dataset.code; }));
+  ok('every cell shows exactly the assigned code; empty cells stay empty', allCellsMatch);
+  const nAssigned = acts().reduce((n, a) => n + Object.keys(a.assignments).length, 0);
+  ok('chip count equals the number of assignments; empty cells exist', $$('.rm-table .rm-chip').length === nAssigned && $$('.rm-cell:not([data-code])').length === 19 * 8 - nAssigned && nAssigned < 19 * 8);
+  const chipA = cell('a-case', 'r-sponsor').querySelector('.rm-chip');
+  ok('a chip shows its code and is read as its full name', chipA.querySelector('[aria-hidden]').textContent === 'A' && chipA.querySelector('.rm-vh').textContent === 'Accountable' && /Accountable/.test(chipA.title));
+  ok('legend lists every code with its name', $$('.rm-legend .rm-legend-label').map(l => l.textContent.replace(/\s+/g, ' ').trim()).join('|') === 'R: Responsible|A: Accountable|C: Consulted|I: Informed|A/R: Accountable & Responsible');
+  ok('codes are distinguishable without colour (the code text is shown)', CODES.every(c => chipFor(c)?.textContent.trim() === c));
+  ok('summary: processes, activities and roles', /6\s*processes\s*19\s*activities\s*8\s*roles/.test($('.rm-stats').textContent));
+  ok('checks: the example passes (one accountable and a responsible role everywhere)', $('.rm-checks')?.classList.contains('is-ok') && $('.rm-checks').dataset.checks === '0');
+  ok('readable: activity text, column headers, process rows (≥ 4.5:1)', cr(getComputedStyle($('.rm-act-name')).color, bgOf($('.rm-act'))) >= 4.5 && cr(getComputedStyle($('.rm-role-h')).color, bgOf($('.rm-role-h'))) >= 4.5 && cr(getComputedStyle($('.rm-sec')).color, bgOf($('.rm-sec'))) >= 4.5);
+  ok('readable: every code chip (≥ 4.5:1)', CODES.every(c => { const e = chipFor(c); return cr(getComputedStyle(e).color, getComputedStyle(e).backgroundColor) >= 4.5; }));
+  const bgs = CODES.map(c => getComputedStyle(chipFor(c)).backgroundColor);
+  ok('R, A, C and I have distinct colours; A/R shares the accountable colour', new Set(bgs.slice(0, 4)).size === 4 && bgs[4] === bgs[1]);
+  ok('the table fits at 1400 px without scrolling', $('.rm-scroll').scrollWidth <= $('.rm-scroll').clientWidth + 1);
+  integrity('1400 edit');
+
+  // ---- Display mode: role highlight, filters, keyboard ----
+  await view('Display');
+  ok('display mode: no editing controls', !$('.rm textarea') && !$('.rm select.rme-cell-select') && !$('.rme-tools') && !$('[data-action="add-role"]') && !$('[data-panel]'));
+  ok('display mode: role headers are buttons; filters available', $$('.rm-role-btn').length === 8 && $$('.rm-role-chip').length === 9 && !!$('.rm-select') && !!$('.rm-input[type="search"]'));
+  const qaCount = acts().filter(a => a.assignments['r-qa']).length;
+  click($('.rm-role-chip[data-role="r-qa"]')); await wait(60);
+  ok('highlighting a role marks its column and dims the activities it has no part in', $('.rm-role-chip[data-role="r-qa"]').getAttribute('aria-pressed') === 'true' && $$('.rm-cell.is-on').length === 19 && $$('.rm-cell.is-on').every(c => c.dataset.role === 'r-qa') && $$('.rm-row.is-dim').length === 19 - qaCount && $$('.rm-row.is-dim').every(r => !r.querySelector('td[data-role="r-qa"] .rm-chip')));
+  ok('the highlighted column header is marked and its button pressed', $('.rm-role-h[data-role="r-qa"]').classList.contains('is-on') && $('.rm-role-h[data-role="r-qa"] .rm-role-btn').getAttribute('aria-pressed') === 'true');
+  const bd = {}; acts().forEach(a => { const c = a.assignments['r-qa']; if (c) bd[c] = (bd[c] || 0) + 1; });
+  ok('the role note gives its share and a breakdown by code', new RegExp(`Quality Assurance\\s*takes part in ${qaCount} of 19 activities`).test($('.rm-role-note').textContent) && Object.entries(bd).every(([c, n]) => $('.rm-role-note').textContent.includes(`${n} ${s0.codes.find(x => x.id === c).label}`)));
+  ok('highlight does not hide anything (dim only)', rows().length === 19);
+  check($('.rm-only input'), true); await wait(60);
+  ok('"Only activities with QA" keeps just its activities, still grouped', rows().length === qaCount && rows().every(r => r.querySelector('td[data-role="r-qa"] .rm-chip')) && $$('.rm-table tbody').every(b => b.querySelectorAll('.rm-row').length > 0) && /Showing\s*10\s*of 19|Showing\s*\d+\s*of 19/.test($('.rm-stats').textContent));
+  click($('.rm-role-h[data-role="r-ops"] .rm-role-btn')); await wait(60);
+  const opsCount = acts().filter(a => a.assignments['r-ops']).length;
+  ok('clicking a column header switches the highlighted role (filter follows)', $('.rm-role-chip[data-role="r-ops"]').getAttribute('aria-pressed') === 'true' && rows().length === opsCount && $$('.rm-cell.is-on').every(c => c.dataset.role === 'r-ops'));
+  click($('.rm-role-h[data-role="r-ops"] .rm-role-btn')); await wait(60);
+  ok('clicking it again clears the highlight and the "only" option', !$('.rm-cell.is-on') && rows().length === 19 && !$('.rm-only') && $('.rm-role-chip').getAttribute('aria-pressed') === 'true');
+  type($('.rm-select'), 'p-test'); await wait(60);
+  ok('process filter: one process, its header and all its activities', $$('.rm-table tbody').length === 1 && $('tbody').dataset.section === 'p-test' && rows().length === 3 && /Showing\s*3\s*of 19/.test($('.rm-stats').textContent));
+  ok('process select lists every process with reference, plus "All"', $$('.rm-select option').length === 7 && $$('.rm-select option')[0].textContent.trim() === 'All processes (6)' && $$('.rm-select option')[1].textContent === '1.1 Initiate and plan the programme');
+  click($('.rm-role-chip[data-role="r-desk"]')); await wait(40); check($('.rm-only input'), true); await wait(60);
+  ok('role + process combine: only that process’s activities with that role', rows().length === 1 && row('a-uat') && $('tbody').dataset.section === 'p-test');
+  click($('[data-action="clear-filters"]')); await wait(60);
+  ok('Clear filters restores everything', rows().length === 19 && $('.rm-select').value === '' && !$('.rm-cell.is-on') && !$('[data-action="clear-filters"]'));
+  type($('.rm-input[type="search"]'), 'customer'); await wait(60);
+  const custom = acts().filter(a => /customer/i.test(a.name)).map(a => a.id);
+  ok('search keeps matching activities and their process headers only', rows().map(r => r.dataset.activity).sort().join() === custom.sort().join() && $$('.rm-table tbody').every(b => b.querySelectorAll('.rm-row').length > 0));
+  type($('.rm-input[type="search"]'), 'quality'); await wait(60);
+  ok('a search matching a process name keeps that whole process', $('tbody[data-section="p-test"]').querySelectorAll('.rm-row').length === 3);
+  type($('.rm-input[type="search"]'), 'zzzz-no-match'); await wait(60);
+  ok('no matches: a clear message with a Clear button instead of an empty table', !$('.rm-table') && /No activities match/.test($('.rm-none').textContent) && !!$('.rm-none .rm-clear'));
+  key($('.rm-input[type="search"]'), 'Escape'); await wait(60);
+  ok('Esc in the search box clears it', $('.rm-input[type="search"]').value === '' && rows().length === 19);
+  $('.rm-role-chip').focus(); key(d.activeElement, 'ArrowRight'); await wait(20);
+  ok('→ moves between the role buttons; End jumps to the last', d.activeElement.dataset.role === 'r-sponsor' && (key(d.activeElement, 'End'), d.activeElement.dataset.role === 'r-desk'));
+  click(d.activeElement); await wait(40); key(d.activeElement, 'Escape'); await wait(40);
+  ok('Esc clears the role highlight', !$('.rm-cell.is-on'));
+  ok('role buttons have names (short name plus full name for screen readers)', $('.rm-role-chip[data-role="r-qa"]').textContent === 'QA (Quality Assurance)');
+  ok('the scroll region is focusable and labelled (keyboard scrolling)', $('.rm-scroll').tabIndex === 0 && $('.rm-scroll').getAttribute('role') === 'region' && /scrolls sideways/.test($('.rm-scroll').getAttribute('aria-label')));
+  click($('.rm-role-chip[data-role="r-pm"]')); await wait(40);
+  await view('Edit');
+  ok('switching Edit / Display keeps the filters', $('.rm-role-chip[data-role="r-pm"]').getAttribute('aria-pressed') === 'true' && $$('.rm-cell.is-on').length === 19);
+  click($('.rm-role-chip')); await wait(40);
+
+  // ---- Editing: cells ----
+  ok('edit mode: every cell is a labelled button that opens the code list', $$('.rm-cell [data-cell]').length === 152 && cellBtn('a-case', 'r-qa').getAttribute('aria-haspopup') === 'menu' && /^Quality Assurance: no part in “Prepare the business case and success measures”/.test(cellBtn('a-case', 'r-qa').getAttribute('aria-label')) && !$('.rm-cell select'));
+  click(cellBtn('a-case', 'r-qa')); await wait(60);
+  const menu = $('.rme-menu');
+  ok('the code list: every code plus "No part", the current one checked and focused', menu?.getAttribute('role') === 'menu' && $$('.rme-menu [role="menuitemradio"]').map(b => b.dataset.codeOption).join() === 'R,A,C,I,A/R,' && $('.rme-menu [aria-checked="true"]').dataset.codeOption === '' && d.activeElement === $('.rme-menu [aria-checked="true"]'));
+  key(d.activeElement, 'ArrowDown'); await wait(20);
+  ok('↓ moves through the list (wraps)', d.activeElement.dataset.codeOption === 'R');
+  key(d.activeElement, 'Escape'); await wait(60);
+  ok('Esc closes the list and returns focus to the cell, unchanged', !$('.rme-menu') && d.activeElement === cellBtn('a-case', 'r-qa') && !act('a-case').assignments['r-qa']);
+  await setCode('a-case', 'r-qa', 'C');
+  ok('picking a code sets it (stored by role id) and shows the chip', act('a-case').assignments['r-qa'] === 'C' && cell('a-case', 'r-qa').querySelector('.rm-chip')?.dataset.code === 'C' && !$('.rme-menu'));
+  await setCode('a-case', 'r-sponsor', '');
+  ok('"No part" clears a cell', !('r-sponsor' in act('a-case').assignments) && !cell('a-case', 'r-sponsor').querySelector('.rm-chip'));
+  cellBtn('a-plan', 'r-desk').focus(); key(d.activeElement, 'i'); await wait(60);
+  ok('typing a code letter on a cell sets it directly', act('a-plan').assignments['r-desk'] === 'I');
+  key(d.activeElement, 'Delete'); await wait(60);
+  ok('Delete clears it', !('r-desk' in act('a-plan').assignments));
+  key(d.activeElement, 'ArrowLeft'); await wait(20);
+  const leftOk = d.activeElement === cellBtn('a-plan', 'r-ops');
+  key(d.activeElement, 'ArrowDown'); await wait(20);
+  ok('arrow keys move between cells like a spreadsheet (across process boundaries too)', leftOk && d.activeElement === cellBtn('a-discover', 'r-ops'));
+  click(cellBtn('a-plan', 'r-ops')); await wait(40); $('.rm-title').dispatchEvent(new w.PointerEvent('pointerdown', { bubbles: true })); await wait(60);
+  ok('a click outside closes the list', !$('.rme-menu'));
+  await view('Display'); await wait(100);
+  ok('checks flag the activity that lost its accountable role', $('.rm-checks').classList.contains('has-issues') && $$('[data-check="no-accountable"]').length === 1 && /Prepare the business case/.test($('[data-check="no-accountable"]').textContent));
+  await view('Edit');
+  await setCode('a-case', 'r-sponsor', 'A'); await setCode('a-case', 'r-board', 'A/R');
+  await view('Display'); await wait(60);
+  ok('…and one with two accountable roles (A and A/R count as accountable)', $$('[data-check="several-accountable"]').length === 1 && !$('[data-check="no-accountable"]'));
+  await view('Edit');
+  click($('[data-action="undo"]')); await wait(60);
+  ok('Undo reverts the last cell change', act('a-case').assignments['r-board'] === 'C');
+
+  // ---- Editing: text in place ----
+  const nameTa = () => row('a-case').querySelector('textarea.rm-act-name');
+  type(nameTa(), 'Prepare the business case'); await wait(40);
+  ok('activity names are edited in place', act('a-case').name === 'Prepare the business case');
+  type(nameTa(), ''); nameTa().blur(); await wait(60);
+  ok('an activity name cannot be left empty (restored on leaving)', act('a-case').name === 'Prepare the business case');
+  type($('th[data-role="r-qa"] textarea'), 'Quality Lead'); await wait(40);
+  ok('role names are edited in the column header', stored().roles.find(r => r.id === 'r-qa').name === 'Quality Lead' && $('th[data-role="r-qa"] textarea').getAttribute('aria-label') === 'Role name');
+  type($('tbody[data-section="p-test"] textarea.rm-sec-name'), 'Test and assure'); type($('tbody[data-section="p-test"] textarea.rm-sec-ref'), '2.9'); await wait(40);
+  ok('process name and reference are edited in place; activity references follow', stored().sections.find(s => s.id === 'p-test').name === 'Test and assure' && stored().sections.find(s => s.id === 'p-test').reference === '2.9' && row('a-uat').querySelector('.rm-ref').textContent.trim() === '2.9');
+  type($('.rm-title'), 'Edited matrix'); await wait(40);
+  ok('title edited in place', stored().title === 'Edited matrix');
+
+  // ---- Editing: roles ----
+  click(tool('r-ba', 'insert')); await wait(120);
+  const newRole = stored().roles[4];
+  ok('adding a role inserts a column after it, in the same group, focused for typing', stored().roles.length === 9 && stored().roles[3].id === 'r-ba' && newRole.group === 'Delivery' && d.activeElement === $(`th[data-role="${newRole.id}"] textarea`) && $$('.rm-head-row .rm-role-h').length === 9 && $$('.rm-group')[1].colSpan === 5);
+  ok('the new role is shown in the role inspector', inspector()?.dataset.inspector === newRole.id && inspector().dataset.inspectorKind === 'role');
+  type(inputIn(inspector(), 'Short name'), 'Arch'); type(inputIn(inspector(), 'Group'), 'Design'); await wait(60);
+  ok('role inspector: short name and group (the group header splits)', stored().roles[4].shortName === 'Arch' && stored().roles[4].group === 'Design' && $$('.rm-group').map(g => g.textContent).join() === 'Governance,Delivery,Design,Delivery,Operations');
+  click(tool(newRole.id, 'right')); await wait(80);
+  ok('moving a role moves its column; focus stays on the control', stored().roles[5].id === newRole.id && $$('.rm-head-row .rm-role-h')[5].dataset.role === newRole.id && d.activeElement?.dataset.action === 'right');
+  await setCode('a-plan', newRole.id, 'C');
+  click(tool(newRole.id, 'delete')); await wait(80);
+  ok('deleting a role removes its column and its assignments', stored().roles.length === 8 && !acts().some(a => newRole.id in a.assignments) && /Deleted role/.test($('.rme-toast').textContent));
+  click($('[data-action="toast-undo"]')); await wait(80);
+  ok('Undo brings the role and its assignment back', stored().roles.length === 9 && act('a-plan').assignments[newRole.id] === 'C');
+  click(tool(newRole.id, 'delete')); await wait(80);
+  click($('[data-action="add-role"]')); await wait(80);
+  ok('"Add role" in the toolbar adds a column at the end', stored().roles.length === 9 && $$('.rm-head-row .rm-role-h')[8].dataset.role === stored().roles[8].id);
+  click(tool(stored().roles[8].id, 'delete')); await wait(60);
+
+  // ---- Editing: sections and activities ----
+  click(tool('p-require', 'insert')); await wait(100);
+  const newSec = stored().sections[2];
+  ok('adding a process after another; name focused; process inspector', stored().sections.length === 7 && stored().sections[1].id === 'p-require' && d.activeElement === $(`tbody[data-section="${newSec.id}"] textarea.rm-sec-name`) && inspector()?.dataset.inspectorKind === 'section');
+  click($(`[data-section-add="${newSec.id}"]`)); await wait(100);
+  const newAct = stored().sections[2].activities[0];
+  ok('"Add activity" adds a row to the process, focused for typing; activity inspector', newAct && row(newAct.id) && d.activeElement === row(newAct.id).querySelector('textarea.rm-act-name') && inspector()?.dataset.inspector === newAct.id && Object.keys(newAct.assignments).length === 0);
+  click(tool(newAct.id, 'insert')); await wait(100);
+  const secAfter = stored().sections[2];
+  ok('insert after: a second activity below the first', secAfter.activities.length === 2 && secAfter.activities[0].id === newAct.id);
+  click(tool(newAct.id, 'down')); await wait(80);
+  ok('activity moved down within its process', stored().sections[2].activities[1].id === newAct.id);
+  click(cell(newAct.id, 'r-pm')); await wait(40);
+  ok('clicking a row selects the activity for the inspector', inspector()?.dataset.inspector === newAct.id && row(newAct.id).classList.contains('is-picked'));
+  type(inputIn(inspector(), 'Reference'), '1.2.9'); type(inputIn(inspector(), 'Description'), 'A described activity'); await wait(60);
+  ok('activity inspector: reference and description', act(newAct.id).reference === '1.2.9' && act(newAct.id).description === 'A described activity' && row(newAct.id).querySelector('.rm-ref').textContent.trim() === '1.2.9');
+  type(inspector().querySelector('select'), 'p-operate'); await wait(80);
+  ok('moving an activity to another process (with its assignments)', stored().sections.find(s => s.id === 'p-operate').activities.at(-1).id === newAct.id && $(`tbody[data-section="p-operate"] tr[data-activity="${newAct.id}"]`));
+  click(tool(newAct.id, 'delete')); await wait(80);
+  ok('deleting an activity; Undo is offered', !act(newAct.id) && /Deleted activity/.test($('.rme-toast').textContent));
+  key($('.rme-toolbar'), 'z', { ctrlKey: true }); await wait(80);
+  ok('Ctrl+Z undoes it', !!act(newAct.id));
+  click(tool(newSec.id, 'up')); await wait(80);
+  ok('moving a process up', stored().sections[1].id === newSec.id && $$('.rm-table tbody')[1].dataset.section === newSec.id);
+  click(tool(newSec.id, 'delete')); await wait(80);
+  ok('deleting a process deletes it with its activities', stored().sections.length === 6 && !stored().sections.some(x => x.id === newSec.id) && !act(secAfter.activities[1].id) && /Deleted process/.test($('.rme-toast').textContent));
+  click($('[data-action="toast-undo"]')); await wait(60); click(tool(newSec.id, 'delete')); await wait(60);
+  ok('…Undo brings both back, delete again', stored().sections.length === 6);
+
+  // ---- Codes ----
+  const codeRow = id => $(`[data-code-row="${id}"]`);
+  const cCount = acts().filter(a => Object.values(a.assignments).includes('C')).length;
+  type(inputIn(codeRow('C'), 'Code'), 'Co'); await wait(60);
+  ok('renaming a code renames it in every cell', stored().codes.some(c => c.id === 'Co') && !acts().some(a => Object.values(a.assignments).includes('C')) && acts().filter(a => Object.values(a.assignments).includes('Co')).length === cCount && $$('.rm-chip[data-code="Co"]').length > cCount);
+  type(inputIn(codeRow('Co'), 'Code'), 'R'); await wait(60);
+  ok('a code that is already taken is refused', stored().codes.filter(c => c.id === 'R').length === 1 && codeRow('Co') && /Already used/.test(codeRow('Co').textContent));
+  type(inputIn(codeRow('Co'), 'Code'), 'C'); await wait(60);
+  click($('[data-action="add-code"]')); await wait(60);
+  click(cellBtn('a-case', 'r-qa')); await wait(60);
+  ok('adding a code (no meaning, so not checked) adds it to the legend and the code list', stored().codes.at(-1).id === 'S' && stored().codes.at(-1).means.length === 0 && !!chipFor('S') && !!$('.rme-menu [data-code-option="S"]'));
+  key($('.rme-menu'), 'Escape'); await wait(40);
+  await setCode('a-plan', 'r-ops', 'S');
+  click(codeRow('S').querySelector('[data-action="remove-code"]')); await wait(60);
+  ok('deleting a code clears its cells; Undo restores both', !stored().codes.some(c => c.id === 'S') && !('r-ops' in act('a-plan').assignments) && (click($('[data-action="toast-undo"]')), true));
+  await wait(60);
+  ok('…restored', act('a-plan').assignments['r-ops'] === 'S');
+  click(codeRow('S').querySelector('[data-action="remove-code"]')); await wait(60);
+  check([...codeRow('A/R').querySelectorAll('.rme-checks label')].find(l => l.textContent.includes('Responsible')).querySelector('input'), false); await wait(60);
+  await view('Display'); await wait(60);
+  ok('code meanings drive the checks (A/R no longer counts as responsible)', $$('[data-check="no-responsible"]').length > 0);
+  await view('Edit');
+  check([...codeRow('A/R').querySelectorAll('.rme-checks label')].find(l => l.textContent.includes('Responsible')).querySelector('input'), true); await wait(60);
+  type(inputIn($('[data-panel="codes"]'), 'A section is called'), 'Workstream'); type(inputIn($('[data-panel="codes"]'), 'Sections are called'), 'Workstreams'); await wait(60);
+  ok('section labels are configurable (filter, summary, toolbar)', /Workstream/.test($('.rm-field-label').textContent) && /6\s*workstreams/.test($('.rm-stats').textContent) && $('[data-action="add-section"]').textContent.includes('Add workstream'));
+  type(inputIn($('[data-panel="codes"]'), 'A section is called'), 'Process'); type(inputIn($('[data-panel="codes"]'), 'Sections are called'), 'Processes'); await wait(60);
+
+  // ---- JSON import ----
+  ok('invalid JSON is rejected', /Not valid JSON/.test(await importData('{nope')));
+  ok('no roles: rejected with the reason', /not imported/.test(await importData({ roles: [], sections: [{ id: 's', name: 'S' }] })) && /roles/.test($('[data-panel="data"] .rme-report').textContent));
+  ok('too many roles: rejected', /between 1 and 20/.test(await importData(gen(21, 1, 1))));
+  ok('too many activities in one process: rejected', /at most 40 per section/.test(await importData(gen(3, 1, 41))));
+  ok('codes must be short and unique', /1–4 characters/.test(await importData({ roles: [{ id: 'a', name: 'A' }], codes: [{ id: 'TOOLONG', label: 'x' }], sections: [{ id: 's', name: 'S' }] })) && /duplicate code/.test(await importData({ roles: [{ id: 'a', name: 'A' }], codes: [{ id: 'R', label: 'x' }, { id: 'r', label: 'y' }], sections: [{ id: 's', name: 'S' }] })));
+  const msg = await importData({ roles: [{ id: 'x', name: 'X' }, { id: 'x', name: 'Y' }, { name: 'Z' }], sections: [{ id: 's1', name: 'S', activities: [{ id: 's1', name: 'Dup id', assignments: { x: 'a', ghost: 'R', y: 'Q' } }, { name: '' }] }] });
+  const imp = stored();
+  ok('import corrects data and lists the corrections', /Imported 3 roles, 1 section and 2 activities with \d+ corrections/.test(msg) && new Set([...imp.roles.map(r => r.id), imp.sections[0].id, ...imp.sections[0].activities.map(a => a.id)]).size === 6, msg);
+  ok('…unknown roles and codes dropped; "a" read as "A"', imp.sections[0].activities[0].assignments.x === 'A' && Object.keys(imp.sections[0].activities[0].assignments).length === 1 && /unknown role "ghost"/.test(msg + $('[data-panel="data"] .rme-report').textContent));
+  ok('…missing optional fields completed (default codes and labels)', imp.codes.length === 5 && imp.referenceLabel === 'Ref.' && imp.sectionLabel === 'Section');
+  await importData({ roles: [{ id: 'd', name: 'Decider' }, { id: 'p', name: 'Performer' }], codes: [{ id: 'D', label: 'Decides', means: ['accountable'], color: '#5b21b6' }, { id: 'P', label: 'Performs', means: ['responsible'] }, { id: 'X', label: 'Bogus', means: ['nonsense'] }], sections: [{ id: 'k', name: 'K', activities: [{ id: 'k1', name: 'Do', assignments: { d: 'D', p: 'P' } }] }] });
+  ok('a custom code scheme (not RACI) with a custom colour', $$('.rm-legend li').length === 3 && getComputedStyle(cell('k1', 'd').querySelector('.rm-chip')).backgroundColor === 'rgb(91, 33, 182)' && stored().codes[2].means.length === 0);
+  click($('[data-action="undo"]')); await wait(80);
+  ok('Undo after import brings the previous content back', stored().roles.length === 3);
+  click($('[data-action="undo"]')); await wait(80);
+  ok('…and again', stored().roles.length === 8 && stored().sections.length === 6);
+
+  // ---- Large and long data ----
+  ok('more than 300 activities in total: rejected', /more than 300 activities/.test(await importData(gen(3, 8, 38))));
+  const t0 = performance.now();
+  await importData(gen(20, 4, 30));
+  const tImport = Math.round(performance.now() - t0);
+  ok('20 roles (the maximum) × 120 activities: rendered', $$('.rm-head-row .rm-role-h').length === 20 && rows().length === 120, `${rows().length}`);
+  notes.push(`NOTE import + render of 20 × 120 took ${tImport} ms (edit mode, 2400 cell buttons)`);
+  const tc = performance.now(); cellBtn('s1a3', 'r9').focus(); key(d.activeElement, 'i'); await wait(0); await new Promise(r => w.requestAnimationFrame(() => setTimeout(r, 0)));
+  const tCell = Math.round(performance.now() - tc);
+  ok('a cell change on the large matrix is applied quickly (< 1 s)', act('s1a3').assignments.r9 === 'I' && tCell < 1000, `${tCell} ms`);
+  ok('a wide matrix scrolls inside its frame, not the page', $('.rm-scroll').scrollWidth > $('.rm-scroll').clientWidth + 100 && d.documentElement.scrollWidth <= d.documentElement.clientWidth + 1);
+  const sc = $('.rm-scroll'); const actX = rect(rows()[0].querySelector('.rm-act')).left; sc.scrollLeft = 900; await wait(60);
+  ok('the reference and activity columns stay visible while scrolling sideways', Math.abs(rect(rows()[0].querySelector('.rm-act')).left - actX) < 2 && Math.abs(rect(rows()[0].querySelector('.rm-ref')).left - rect(sc).left) < 3 && rect(rows()[0].querySelector('td[data-role="r0"]')).right < rect(rows()[0].querySelector('.rm-act')).left + 2);
+  ok('…and the process header text stays visible too', rect($('.rm-sec-name')).left >= rect(sc).left - 1 && rect($('.rm-sec-name')).left < rect(sc).left + 200);
+  sc.scrollLeft = 0;
+  await view('Display'); await wait(150);
+  ok('20 roles in display mode; filters still work', $$('.rm-role-chip').length === 21 && (click($('.rm-role-chip[data-role="r1"]')), true));
+  await wait(60);
+  ok('…role highlight on a large matrix', $$('.rm-cell.is-on').length === 120);
+  click($('.rm-role-chip')); await wait(40);
+  await view('Edit');
+  const L = gen(6, 2, 2, { roleName: LONG(80), sectionName: LONG(140), activityName: LONG(200) });
+  L.title = LONG(140); L.subtitle = LONG(360);
+  L.roles.forEach(r => { r.name = LONG(80); });
+  await importData(L);
+  ok('maximum-length text accepted', stored().roles[0].name.length === 80 && stored().sections[0].activities[0].name.length === 200);
+  integrity('1400 edit, maximum-length text');
+  await view('Display'); await wait(100);
+  integrity('1400 display, maximum-length text');
+  f.style.width = '390px'; await wait(400);
+  integrity('390 display cards, maximum-length text');
+  f.style.width = '1400px'; await wait(200);
+  await view('Edit');
+  click($('[data-action="reset"]')); await wait(30); click($('[data-action="reset"]')); await wait(150);
+  ok('Reset restores the example (two clicks)', stored().roles.length === 8 && stored().title === s0.title);
+
+  // ---- Responsive ----
+  await load(800);
+  ok('[800] still a table; it scrolls sideways inside its frame', $('.rm').dataset.view === 'table' && $('.rm-scroll').scrollWidth > $('.rm-scroll').clientWidth && d.documentElement.scrollWidth <= d.documentElement.clientWidth + 1);
+  ok('[800] text stays readable (not shrunk): activity text ≥ 13px, column ≥ 14em', parseFloat(getComputedStyle($('.rm-act-name')).fontSize) >= 13 && rect($('.rm-act')).width >= 13 * 14);
+  integrity('800 edit');
+  await view('Display');
+  integrity('800 display');
+  await load(390);
+  await view('Display');
+  ok('[390] display: one card per activity, grouped under process headings', $('.rm').dataset.view === 'cards' && $$('.rm-card').length === 19 && $$('.rm-card-sec').length === 6 && !$('.rm-table'));
+  ok('[390] each card lists only the roles involved, with their codes', acts().every(a => { const c = $(`.rm-card[data-activity="${a.id}"]`); const li = [...c.querySelectorAll('.rm-card-roles li')]; return li.length === Object.keys(a.assignments).length && li.every(l => a.assignments[l.dataset.role] === l.querySelector('.rm-chip').dataset.code); }));
+  click($('.rm-role-chip[data-role="r-ops"]')); await wait(60);
+  ok('[390] role highlight in the cards: its line marked, other cards dimmed', $$('.rm-card-roles li.is-on').length === opsCount && $$('.rm-card.is-dim').length === 19 - opsCount);
+  check($('.rm-only input'), true); await wait(60);
+  ok('[390] "only" shows just that role’s activities (role-focused view)', $$('.rm-card').length === opsCount);
+  integrity('390 display cards');
+  click($('[data-action="clear-filters"]')); await wait(40);
+  await view('Edit');
+  ok('[390] edit mode keeps the (scrolling) table for editing', $('.rm').dataset.view === 'table' && $('.rm-scroll').scrollWidth > $('.rm-scroll').clientWidth);
+  integrity('390 edit');
+  click(seg('On narrow screens', 'Scrolling table')); await wait(60);
+  await view('Display'); await wait(60);
+  ok('[390] appearance can keep the scrolling table on phones', $('.rm').dataset.view === 'table');
+  integrity('390 display table');
+  w.localStorage.removeItem(AKEY);
+
+  // ---- Persistence ----
+  await load(1400);
+  type(row('a-case').querySelector('textarea.rm-act-name'), 'Persisted activity'); await wait(20); await setCode('a-plan', 'r-desk', 'I');
+  await load(1400);
+  ok('after reload: text and assignments kept', row('a-case').querySelector('textarea').value === 'Persisted activity' && cell('a-plan', 'r-desk').querySelector('.rm-chip')?.dataset.code === 'I');
+  w.localStorage.setItem(KEY, '{"version":1,"roles":[],"sections":[]}');
+  await load(1400);
+  ok('invalid stored data falls back to the example', rows().length === 19);
+  w.localStorage.setItem(KEY, '{corrupt');
+  await load(1400);
+  ok('corrupt stored data falls back to the example', rows().length === 19 && $$('.rm-role-h').length === 8);
+
+  // ---- Gallery ----
+  ok('gallery nav has six components, this one current', $$('.gl-nav-link').length === 6 && $('.gl-nav-link[aria-current=page]').textContent.includes('Responsibility Matrix'));
+  ok('no console errors', errors.length === 0, JSON.stringify(errors.slice(0, 3)));
+}
+
+run().then(() => {
+  const passed = R.filter(r => r.startsWith('PASS')).length;
+  document.getElementById('out').textContent = `SUMMARY ${passed}/${R.length} passed\n` + R.filter(r => r.startsWith('FAIL')).join('\n') + '\n---\n' + R.join('\n') + '\n' + notes.join('\n');
+}).catch(e => { document.getElementById('out').textContent = 'CRASH ' + e.stack + '\n' + R.join('\n'); });
+</script></body></html>

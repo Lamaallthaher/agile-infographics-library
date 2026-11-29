@@ -1,0 +1,731 @@
+/* ==========================================================================
+   Responsibility Matrix editor — in-place editing on top of the renderer.
+   Colours: --rme-* / --ed-* variables derived from the active theme.
+   ========================================================================== */
+
+.rme {
+  display: grid;
+  gap: 0.9rem;
+  padding: clamp(0.6rem, 2vw, 1.1rem);
+  border-radius: 1rem;
+  background: var(--rme-bg);
+  color: var(--rme-text);
+  font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+}
+
+.rme *,
+.rme *::before,
+.rme *::after {
+  box-sizing: border-box;
+}
+
+.rme > .rm {
+  min-width: 0;
+}
+
+.rme-vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.rme svg {
+  flex: none;
+}
+
+/* ---------- Toolbar, toast ---------- */
+.rme-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1.4rem;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--rme-border);
+  border-radius: 0.7rem;
+  background: var(--rme-panel);
+}
+
+.rme-toolbar-end,
+.rme-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.rme-count,
+.rme-muted {
+  color: var(--rme-muted);
+  font-size: 0.84rem;
+}
+
+.rme-count strong {
+  color: var(--rme-heading);
+}
+
+.rme-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--rme-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.rme-saved.is-error,
+.rme .te-link.is-armed {
+  color: #b45309;
+}
+
+.rme[data-scheme="dark"] .rme-saved.is-error,
+.rme[data-scheme="dark"] .te-link.is-armed {
+  color: #ffb36b;
+}
+
+.rme-toast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--rme-border);
+  border-radius: 0.6rem;
+  background: var(--rme-panel);
+  font-size: 0.86rem;
+}
+
+.rme-saved svg,
+.rme-tools svg,
+.rme-add svg,
+.rme-btn svg {
+  width: 0.85rem;
+  height: 0.85rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.rme-hint-panel {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border: 1px dashed var(--rme-border);
+  border-radius: 0.7rem;
+  color: var(--rme-muted);
+  font-size: 0.86rem;
+}
+
+/* ---------- Inline fields inside the matrix ---------- */
+.ed-scope .rm .te-field {
+  margin: 0;
+}
+
+.ed-scope .rm-table .te-field {
+  width: 100%;
+  padding-inline: 0.15em;
+}
+
+.ed-scope .rm-head-row .te-field {
+  color: inherit;
+  font-weight: inherit;
+}
+
+.ed-scope .rm-role-h .te-field {
+  text-align: center;
+}
+
+.ed-scope .rm-head-row .te-field:is(:hover, :focus) {
+  border-color: currentColor;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.ed-scope .rm-head-row .te-field::placeholder {
+  color: currentColor;
+  opacity: 0.7;
+}
+
+.ed-scope .rm-sec-inner {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  /* A fixed width (not the measured view width): the fields inside size themselves once, on mount. */
+  width: min(100%, 48em);
+}
+
+.ed-scope .rm-sec-inner .rm-sec-ref {
+  flex: 0 0 4.5em;
+  width: 4.5em;
+}
+
+.ed-scope .rm-sec-inner .rm-sec-name {
+  flex: 1;
+  min-width: 8em;
+}
+
+.ed-scope .rm-ref .te-field {
+  text-align: center;
+}
+
+.rm.is-editable .rm-act-desc.is-empty:not(:focus) {
+  opacity: 0.6;
+}
+
+.rm.is-editable :is(.rm-row, .rm-sec-row, .rm-role-h) {
+  cursor: pointer;
+}
+
+.rm.is-editable .rm-row.is-picked > :is(td, th),
+.rm.is-editable .rm-row.is-picked:hover > :is(td, th) {
+  background: color-mix(in srgb, var(--rm-highlight) 70%, var(--rm-surface));
+}
+
+.rm.is-editable .rm-row.is-picked > .rm-act {
+  box-shadow: inset 3px 0 0 var(--rm-rule), inset -1px 0 0 var(--rm-grid-line);
+}
+
+.rm.is-editable .rm-sec-row.is-picked > .rm-sec {
+  box-shadow: inset 3px 0 0 var(--rm-rule);
+}
+
+.rm.is-editable .rm-role-h.is-picked {
+  box-shadow: inset 0 -0.25em 0 var(--rm-rule);
+}
+
+/* ---------- Cells: a button per cell, one shared code menu ---------- */
+.rme-cell {
+  display: inline-grid;
+  place-items: center;
+  min-width: 3.4em;
+  min-height: 2em;
+  margin: 0;
+  padding: 0.1em;
+  border: 1px solid transparent;
+  border-radius: 0.4em;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.rme-cell:hover {
+  border-color: var(--rm-grid-line);
+}
+
+.rme-cell:focus-visible {
+  outline: 2px solid var(--rm-focus);
+  outline-offset: 0;
+}
+
+.rme-cell-add {
+  color: var(--rm-text-muted);
+  font-weight: 700;
+  opacity: 0;
+}
+
+.rme-cell:hover .rme-cell-add,
+.rme-cell:focus-visible .rme-cell-add,
+.rm-row.is-picked .rme-cell-add {
+  opacity: 0.8;
+}
+
+.rme-menu {
+  position: fixed;
+  z-index: 50;
+  display: grid;
+  gap: 0.1rem;
+  min-width: 13rem;
+  padding: 0.3rem;
+  border: 1px solid var(--rme-border);
+  border-radius: 0.55rem;
+  background: var(--rme-panel);
+  box-shadow: 0 10px 28px rgba(15, 30, 50, 0.18);
+  --rm-chip-radius: 999px;
+}
+
+.rme-menu button {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.35rem 0.5rem;
+  border: 0;
+  border-radius: 0.35rem;
+  background: transparent;
+  color: var(--rme-text);
+  font: inherit;
+  font-size: 0.86rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rme-menu button:hover,
+.rme-menu button:focus-visible {
+  outline: none;
+  background: var(--rme-bg);
+}
+
+.rme-menu button[aria-checked="true"] {
+  font-weight: 700;
+  box-shadow: inset 2px 0 0 var(--rme-accent);
+}
+
+.rme-menu .rm-chip {
+  min-width: 3.2em;
+}
+
+.rme-menu-none {
+  display: inline-grid;
+  place-items: center;
+  min-width: 3.2em;
+  color: var(--rme-muted);
+}
+
+/* ---------- Tools ---------- */
+.rme-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.2rem;
+}
+
+.rme-tools button {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 1px solid var(--rme-border);
+  border-radius: 0.35rem;
+  background: var(--rme-panel);
+  color: var(--rme-muted);
+  cursor: pointer;
+}
+
+.rme-tools button:hover:not(:disabled) {
+  border-color: var(--rme-accent);
+  color: var(--rme-text);
+}
+
+.rme-tools button.is-danger:hover:not(:disabled) {
+  border-color: #b91c1c;
+  color: #b91c1c;
+}
+
+.rme[data-scheme="dark"] .rme-tools button.is-danger:hover:not(:disabled) {
+  border-color: #ff9b9b;
+  color: #ff9b9b;
+}
+
+.rme-tools button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.rme-role-tools {
+  margin-bottom: 0.35em;
+}
+
+.rme-role-tools button {
+  border-color: color-mix(in srgb, var(--rm-header-text) 35%, transparent);
+  background: transparent;
+  color: var(--rm-header-text);
+}
+
+.rme-role-tools button:hover:not(:disabled),
+.rme-role-tools button.is-danger:hover:not(:disabled) {
+  border-color: var(--rm-header-text);
+  color: var(--rm-header-text);
+  background: color-mix(in srgb, var(--rm-header-text) 16%, transparent);
+}
+
+/* Row tools float over the end of the activity cell, so the hidden tools take no width from the text. */
+.rme-row-tools {
+  position: absolute;
+  top: 50%;
+  right: 0.35em;
+  z-index: 2;
+  flex-wrap: nowrap;
+  padding: 0.15em;
+  border-radius: 0.4rem;
+  background: var(--rm-surface);
+  box-shadow: 0 0 0 1px var(--rm-grid-line);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%);
+  transition: opacity 0.15s ease;
+}
+
+.rm-row:hover .rme-row-tools,
+.rm-row:focus-within .rme-row-tools,
+.rm-row.is-picked .rme-row-tools {
+  pointer-events: auto;
+}
+
+.rm-row:hover .rme-row-tools,
+.rm-row:focus-within .rme-row-tools,
+.rm-row.is-picked .rme-row-tools {
+  opacity: 1;
+}
+
+.rme-tools button:focus-visible,
+.rme-add:focus-visible,
+.rme-btn:focus-visible,
+.rme-segmented button:focus-visible,
+.rme-details summary:focus-visible {
+  outline: 2px solid var(--ed-focus);
+  outline-offset: 2px;
+}
+
+.rme-add,
+.rme-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 2.2rem;
+  padding: 0.35rem 0.9rem;
+  border: 1px dashed var(--rme-border);
+  border-radius: 0.55rem;
+  background: transparent;
+  color: var(--rme-accent);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.rme-btn {
+  border-style: solid;
+}
+
+.rm-add {
+  padding-block: 0.3em !important;
+}
+
+.rm-add .rme-add {
+  position: sticky;
+  left: 0.6em;
+  min-height: 1.9rem;
+}
+
+.rme-add:hover:not(:disabled),
+.rme-btn:hover:not(:disabled) {
+  border-style: solid;
+  border-color: var(--rme-accent);
+}
+
+.rme-add:disabled,
+.rme-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ---------- Panels ---------- */
+.rme-panel {
+  display: grid;
+  gap: 0.9rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--rme-border);
+  border-radius: 0.8rem;
+  background: var(--rme-panel);
+}
+
+.rme-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.4rem 1rem;
+}
+
+.rme-panel-head h3 {
+  margin: 0;
+  color: var(--rme-heading);
+  font-size: 1rem;
+}
+
+.rme-name {
+  color: var(--rme-accent);
+}
+
+.rme-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+  gap: 0.9rem 1.4rem;
+}
+
+.rme-grid-top,
+.rme-grid-wide {
+  margin-top: 0.8rem;
+}
+
+.rme-grid-wide {
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+}
+
+.rme-field {
+  display: grid;
+  align-content: start;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.rme-field-wide {
+  grid-column: 1 / -1;
+}
+
+.rme-field-label {
+  color: var(--rme-muted);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.rme-field .te-theme {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.rme-segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.rme-segmented button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--rme-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--rme-text);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.rme-segmented button[aria-pressed="true"] {
+  border-color: var(--rme-accent);
+  box-shadow: inset 0 0 0 1px var(--rme-accent);
+  color: var(--rme-heading);
+}
+
+.rme-dot {
+  width: 0.85rem;
+  height: 0.85rem;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--rme-border);
+}
+
+.rme-color {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  border: 1px solid var(--rme-border);
+  border-radius: 0.45rem;
+  background: var(--rme-panel);
+  cursor: pointer;
+}
+
+.rme-color:focus-within {
+  outline: 2px solid var(--ed-focus);
+  outline-offset: 1px;
+}
+
+.rme-swatch {
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--rme-border);
+}
+
+.rme-color input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.rme-input,
+.rme-code-area {
+  width: 100%;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--rme-border);
+  border-radius: 0.45rem;
+  background: var(--rme-panel);
+  color: var(--rme-text);
+  font: inherit;
+  font-size: 0.86rem;
+}
+
+textarea.rme-input {
+  resize: vertical;
+}
+
+.rme-input:focus,
+.rme-code-area:focus {
+  outline: none;
+  border-color: var(--rme-accent);
+  box-shadow: 0 0 0 1px var(--rme-accent);
+}
+
+.rme-input.is-invalid {
+  border-color: #b91c1c;
+}
+
+.rme .te-hint-error,
+.rme .rme-danger {
+  color: #b91c1c;
+}
+
+.rme[data-scheme="dark"] .rme-input.is-invalid {
+  border-color: #ff9b9b;
+}
+
+.rme[data-scheme="dark"] :is(.te-hint-error, .rme-danger) {
+  color: #ff9b9b;
+}
+
+.rme-code-area {
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.rme-details summary {
+  color: var(--rme-heading);
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.rme-badge {
+  margin-left: 0.5rem;
+  padding: 0.05rem 0.5rem;
+  border: 1px solid var(--rme-accent);
+  border-radius: 999px;
+  color: var(--rme-accent);
+  font-size: 0.7rem;
+}
+
+.rme-overrides {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr));
+  gap: 0.45rem 1rem;
+  margin-top: 0.6rem;
+}
+
+.rme-override {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.84rem;
+}
+
+.rme-override-name {
+  flex: 1;
+}
+
+.rme-override.is-custom .rme-override-name {
+  color: var(--rme-heading);
+  font-weight: 700;
+}
+
+.rme-codes {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rme-code {
+  display: grid;
+  grid-template-columns: minmax(4rem, 5rem) minmax(8rem, 1fr) minmax(10rem, 1.6fr) minmax(12rem, 1.6fr) auto;
+  align-items: start;
+  gap: 0.6rem 0.9rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--rme-border);
+  border-radius: 0.6rem;
+}
+
+.rme-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.8rem;
+  font-size: 0.82rem;
+}
+
+.rme-checks label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.rme-report {
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--rme-bg);
+  color: var(--rme-text);
+  font-size: 0.82rem;
+}
+
+.rme-report:empty {
+  display: none;
+}
+
+.rme-report.has-warnings {
+  box-shadow: inset 3px 0 0 #d97706;
+}
+
+.rme-report.is-ok {
+  box-shadow: inset 3px 0 0 var(--rme-accent);
+}
+
+.rme-report ul {
+  margin: 0.3rem 0 0;
+  padding-left: 1.2rem;
+}
+
+.rme-report p {
+  margin: 0;
+}
+
+@media (max-width: 60rem) {
+  .rme-code {
+    grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+  }
+}
+
+@media (hover: none) {
+  .rme-row-tools {
+    position: static;
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rme-row-tools {
+    transition: none;
+  }
+}
