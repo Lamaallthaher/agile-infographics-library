@@ -15,6 +15,7 @@
     "@agile-infographics/methodology-flow": "^0.1.0",
     "@agile-infographics/process-architecture": "^0.1.0",
     "@agile-infographics/responsibility-matrix": "^0.1.0",
+    "@agile-infographics/risk-assessment-matrix": "^0.1.0",
     "@agile-infographics/tom-wheel": "^0.1.0",
     "@agile-infographics/value-chain-capabilities": "^0.1.0",
     "react": "^19.3.1",

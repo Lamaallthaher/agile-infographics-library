@@ -1,0 +1,1084 @@
+/* ==========================================================================
+   Risk Assessment Matrix — a light, report-style register, heatmap and details.
+   Frame colours come from --ra-* variables (see theme.ts); risk colours from
+   --lv-* variables set per severity level. Every rule is scoped under .ra.
+   ========================================================================== */
+
+.ra {
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
+  padding: clamp(0.9rem, 2.4vw, 1.75rem);
+  border: 1px solid var(--ra-border);
+  border-radius: 0.75rem;
+  background: var(--ra-background);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+  color: var(--ra-text);
+  font-family: var(--ra-font);
+  font-size: calc(1rem * var(--ra-scale, 1));
+  line-height: 1.45;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.ra *,
+.ra *::before,
+.ra *::after {
+  box-sizing: border-box;
+}
+
+/* Grid children may shrink below their content (long words wrap instead of widening the page). */
+.ra > *,
+.ra-body > *,
+.ra-side > *,
+.ra-main > * {
+  min-width: 0;
+}
+
+.ra-vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.ra-invalid {
+  padding: 1rem;
+  border: 1px solid #b91c1c;
+  border-radius: 0.5rem;
+  color: #7f1d1d;
+  background: #fff5f5;
+}
+
+.ra :focus-visible {
+  outline: 2px solid var(--ra-focus);
+  outline-offset: 2px;
+}
+
+.ra button {
+  font: inherit;
+}
+
+/* ---------- Heading ---------- */
+.ra-head {
+  display: grid;
+  gap: 0.35rem;
+  max-width: 64rem;
+}
+
+.ra-kicker {
+  margin: 0;
+  color: var(--ra-accent);
+  font-size: 0.72em;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.ra-title {
+  margin: 0;
+  color: var(--ra-heading);
+  font-size: clamp(1.25em, 1em + 1vw, 1.6em);
+  font-weight: var(--ra-title-weight, 700);
+  line-height: 1.22;
+  overflow-wrap: anywhere;
+}
+
+.ra-subtitle {
+  margin: 0;
+  color: var(--ra-text-muted);
+  font-size: 0.95em;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.ra-section-title {
+  margin: 0 0 0.7rem;
+  color: var(--ra-text-muted);
+  font-size: 0.74em;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.ra-field-label {
+  margin: 0;
+  color: var(--ra-text-muted);
+  font-size: 0.7em;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ---------- Severity colours (shared) ---------- */
+.ra-swatch {
+  flex: none;
+  width: 0.8em;
+  height: 0.8em;
+  border-radius: 50%;
+  background: var(--lv-bg);
+  box-shadow: inset 0 0 0 1px var(--lv-strong);
+}
+
+.ra-score {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  padding: 0.18em 0.65em 0.18em 0.2em;
+  border: 1px solid color-mix(in srgb, var(--lv-strong) 30%, transparent);
+  border-radius: 999px;
+  background: var(--lv-bg);
+  color: var(--lv-fg);
+  font-size: 0.86em;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.ra-score strong {
+  min-width: 1.9em;
+  padding: 0.08em 0.4em;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.62);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.ra-score.is-unrated {
+  padding-left: 0.65em;
+  font-style: italic;
+}
+
+/* ---------- Summary ---------- */
+.ra-summary {
+  display: grid;
+  grid-template-columns: auto minmax(8rem, 1fr);
+  align-items: center;
+  gap: 0.75rem 1.5rem;
+  padding: 0.9rem 1.1rem;
+  border-radius: 0.6rem;
+  background: var(--ra-surface);
+}
+
+.ra-total {
+  margin: 0;
+  color: var(--ra-text-muted);
+  font-size: 0.92em;
+}
+
+.ra-total strong {
+  margin-right: 0.2em;
+  color: var(--ra-heading);
+  font-size: 1.7em;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: -0.08em;
+}
+
+.ra-dist {
+  display: flex;
+  gap: 2px;
+  height: 0.65rem;
+  overflow: hidden;
+  border-radius: 999px;
+}
+
+.ra-dist span {
+  flex-basis: 0;
+  min-width: 0.4rem;
+  background: var(--lv-bg);
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--lv-strong) 55%, transparent);
+}
+
+.ra-level-chips {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: 0.45rem;
+}
+
+.ra-level-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  min-height: 2.1rem;
+  padding: 0.25em 0.8em;
+  border: 1px solid var(--ra-border);
+  border-radius: 999px;
+  background: var(--ra-background);
+  color: var(--ra-text);
+  font-size: 0.84em;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ra-level-chip strong {
+  color: var(--ra-heading);
+  font-variant-numeric: tabular-nums;
+}
+
+.ra-level-chip:hover {
+  border-color: var(--lv-strong);
+}
+
+.ra-level-chip[aria-pressed="true"] {
+  border-color: var(--lv-strong);
+  background: var(--lv-bg);
+  color: var(--lv-fg);
+  box-shadow: inset 0 0 0 1px var(--lv-strong);
+}
+
+.ra-level-chip[aria-pressed="true"] strong {
+  color: inherit;
+}
+
+/* ---------- Body layout ---------- */
+.ra-body {
+  display: grid;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.ra[data-layout="split"] .ra-body {
+  grid-template-columns: var(--ra-side-w) minmax(0, 1fr);
+}
+
+.ra-side,
+.ra-main {
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+}
+
+.ra-main {
+  gap: 0.75rem;
+}
+
+.ra-register-title {
+  margin-bottom: 0;
+}
+
+.ra-heatmap,
+.ra-levels {
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--ra-border);
+  border-radius: 0.6rem;
+  background: var(--ra-background);
+}
+
+/* ---------- Heatmap ---------- */
+.ra-hm {
+  display: grid;
+  grid-template-columns: 1.3em minmax(4.4em, 6.8em) repeat(var(--ra-cols), minmax(2.3em, 1fr));
+  grid-template-rows: repeat(var(--ra-rows), minmax(2.7em, auto)) auto auto;
+  gap: 3px;
+}
+
+.ra-cell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 2.7em;
+  margin: 0;
+  padding: 0.2em;
+  border: 0;
+  border-radius: 0.35em;
+  background: var(--lv-bg);
+  color: var(--lv-fg);
+  cursor: pointer;
+  transition: opacity 0.15s ease, box-shadow 0.15s ease;
+}
+
+.ra-cell:hover {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--lv-strong) 55%, transparent);
+}
+
+.ra-cell-score {
+  font-size: 0.92em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.ra-cell-level {
+  font-size: 0.64em;
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.ra-cell-count {
+  position: absolute;
+  top: 0.22em;
+  right: 0.22em;
+  display: grid;
+  place-items: center;
+  min-width: 1.45em;
+  height: 1.45em;
+  padding: 0 0.3em;
+  border-radius: 999px;
+  background: var(--ra-heading);
+  color: var(--ra-background);
+  font-size: 0.64em;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* The cell that filters the register: a dark ring outside the cell. */
+.ra-cell.is-on {
+  z-index: 1;
+  box-shadow: 0 0 0 2px var(--ra-background), 0 0 0 4px var(--ra-heading);
+}
+
+/* The selected risk's cell: a ring inside the cell. */
+.ra-cell.has-selected {
+  box-shadow: inset 0 0 0 2px var(--ra-heading), inset 0 0 0 4px rgba(255, 255, 255, 0.85);
+}
+
+.ra-cell.is-on.has-selected {
+  box-shadow: 0 0 0 2px var(--ra-background), 0 0 0 4px var(--ra-heading), inset 0 0 0 2px var(--ra-heading), inset 0 0 0 4px rgba(255, 255, 255, 0.85);
+}
+
+.ra-cell.is-dim {
+  opacity: 0.32;
+}
+
+.ra-hm-rowlabel {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.45em;
+  min-width: 0;
+  padding-right: 0.35em;
+  color: var(--ra-text-muted);
+  font-size: 0.74em;
+  line-height: 1.15;
+  text-align: right;
+}
+
+.ra-hm-collabel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.1em;
+  min-width: 0;
+  padding-top: 0.3em;
+  color: var(--ra-text-muted);
+  font-size: 0.7em;
+  line-height: 1.15;
+  text-align: center;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+.ra-hm-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ra-hm-num {
+  color: var(--ra-heading);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.ra-hm-axis {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ra-text);
+  font-size: 0.72em;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ra-hm-axis-y {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+
+.ra-hm-axis-x {
+  padding-top: 0.35em;
+}
+
+.ra-hm-key {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0.7rem 0 0;
+  font-size: 0.76em;
+}
+
+.ra-hm-key div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.5em;
+}
+
+.ra-hm-key dt {
+  color: var(--ra-heading);
+  font-weight: 700;
+}
+
+.ra-hm-key dd {
+  margin: 0;
+  color: var(--ra-text-muted);
+}
+
+.ra-hm-note {
+  margin: 0.7rem 0 0;
+  color: var(--ra-text-muted);
+  font-size: 0.76em;
+}
+
+/* ---------- Severity levels ---------- */
+.ra-level-list {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ra-level-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6em;
+}
+
+.ra-level-list .ra-swatch {
+  width: 0.95em;
+  height: 0.95em;
+  margin-top: 0.22em;
+  border-radius: 0.25em;
+}
+
+.ra-level-text {
+  display: grid;
+  flex: 1;
+  gap: 0.1em;
+  min-width: 0;
+}
+
+.ra-level-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1em 0.7em;
+  margin: 0;
+  font-size: 0.88em;
+}
+
+.ra-level-head strong {
+  color: var(--ra-heading);
+}
+
+.ra-level-range,
+.ra-level-count {
+  color: var(--ra-text-muted);
+  font-size: 0.92em;
+  font-variant-numeric: tabular-nums;
+}
+
+.ra-level-count {
+  margin-left: auto;
+}
+
+.ra-level-action {
+  margin: 0;
+  color: var(--ra-text);
+  font-size: 0.82em;
+  overflow-wrap: anywhere;
+}
+
+.ra-level-list li.is-unreachable {
+  opacity: 0.7;
+}
+
+/* ---------- Filters and status ---------- */
+.ra-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.6rem 0.8rem;
+}
+
+.ra-field {
+  display: grid;
+  flex: 1 1 7.5rem;
+  gap: 0.25rem;
+  min-width: 7rem;
+  max-width: 14rem;
+}
+
+.ra-search {
+  flex: 2 1 11rem;
+  max-width: 22rem;
+}
+
+.ra-select,
+.ra-input {
+  width: 100%;
+  min-height: 2.3rem;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--ra-border);
+  border-radius: 0.45rem;
+  background: var(--ra-background);
+  color: var(--ra-text);
+  font: inherit;
+  font-size: 0.88em;
+}
+
+.ra-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem 1rem;
+  color: var(--ra-text-muted);
+  font-size: 0.86em;
+}
+
+.ra-status p {
+  margin: 0;
+}
+
+.ra-status strong,
+.ra-cell-tag {
+  color: var(--ra-heading);
+}
+
+.ra-clear {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.1rem;
+  padding: 0.25rem 0.9rem;
+  border: 1px dashed var(--ra-border);
+  border-radius: 999px;
+  background: var(--ra-background);
+  color: var(--ra-accent);
+  font-size: 0.86em;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ra-clear:hover {
+  border-style: solid;
+  border-color: var(--ra-accent);
+}
+
+.ra-none {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1.2rem;
+  border: 1px dashed var(--ra-border);
+  border-radius: 0.6rem;
+  color: var(--ra-text-muted);
+}
+
+.ra-none p {
+  margin: 0;
+}
+
+/* ---------- Register (table) ---------- */
+.ra-scroll {
+  /* Positioned, so visually hidden text inside the table stays inside the scroll box. */
+  position: relative;
+  min-width: 0;
+  overflow: auto;
+  border: 1px solid var(--ra-border);
+  border-radius: 0.6rem;
+  background: var(--ra-background);
+  overscroll-behavior-x: contain;
+}
+
+.ra-table {
+  width: 100%;
+  min-width: 34em;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.9em;
+}
+
+.ra-table thead th {
+  padding: 0.65em 0.75em;
+  border-bottom: 1px solid var(--ra-border);
+  background: var(--ra-surface);
+  color: var(--ra-text-muted);
+  font-size: 0.76em;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.ra-scroll[data-sticky-head] thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.ra-table thead .ra-col-num,
+.ra-table thead .ra-col-score {
+  text-align: center;
+}
+
+.ra-col-ref {
+  width: 5.5em;
+}
+
+.ra-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  margin: -0.2em -0.3em;
+  padding: 0.2em 0.3em;
+  border: 0;
+  border-radius: 0.3em;
+  background: transparent;
+  color: inherit;
+  font-weight: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.ra-sort:hover {
+  color: var(--ra-heading);
+}
+
+.ra-sort-icon {
+  font-size: 0.8em;
+  opacity: 0.75;
+}
+
+.ra-table tbody > tr > * {
+  padding: var(--ra-pad) 0.75em;
+  border-bottom: 1px solid var(--ra-grid-line);
+  background: var(--ra-background);
+  vertical-align: middle;
+  text-align: left;
+  font-weight: 400;
+}
+
+.ra-table tbody > tr:last-child > * {
+  border-bottom: 0;
+}
+
+.ra-row {
+  cursor: pointer;
+}
+
+.ra-row:hover > * {
+  background: color-mix(in srgb, var(--ra-surface) 75%, var(--ra-background));
+}
+
+.ra-row.is-selected > *,
+.ra-row.is-selected:hover > * {
+  background: var(--ra-selected);
+  color: var(--ra-selected-text);
+}
+
+.ra-row.is-selected > :first-child {
+  box-shadow: inset 3px 0 0 var(--ra-accent);
+}
+
+.ra-ref {
+  color: var(--ra-text-muted);
+  font-size: 0.92em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ra-title-inner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+}
+
+.ra-title-text {
+  display: grid;
+  flex: 1;
+  gap: 0.2em;
+  min-width: 14em;
+}
+
+.ra-risk-btn {
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ra-heading);
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.ra-risk-btn:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.ra-desc {
+  color: var(--ra-text-muted);
+  font-size: 0.88em;
+  overflow-wrap: anywhere;
+}
+
+.ra-cat,
+.ra-owner {
+  min-width: 7em;
+  color: var(--ra-text);
+  font-size: 0.92em;
+  overflow-wrap: break-word;
+}
+
+.ra-meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1em 0.9em;
+  color: var(--ra-text-muted);
+  font-size: 0.86em;
+}
+
+.ra-row.is-selected .ra-meta-line {
+  color: inherit;
+}
+
+.ra-col-rating {
+  white-space: normal !important;
+  min-width: 6.5em;
+}
+
+.ra-num[data-rating="both"] {
+  white-space: nowrap;
+}
+
+.ra-num {
+  color: var(--ra-heading);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center !important;
+}
+
+.ra-score-cell {
+  text-align: center !important;
+  white-space: nowrap;
+}
+
+.ra-detail-row > td {
+  padding: 0.6em 0.75em 0.9em !important;
+  background: var(--ra-selected) !important;
+  cursor: default;
+}
+
+/* ---------- Register (cards, narrow screens) ---------- */
+.ra-cards {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ra-card {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.8em 0.9em;
+  border: 1px solid var(--ra-border);
+  border-radius: 0.6rem;
+  background: var(--ra-background);
+  cursor: pointer;
+}
+
+.ra-card.is-selected {
+  border-color: var(--ra-accent);
+  background: var(--ra-selected);
+  box-shadow: inset 3px 0 0 var(--ra-accent);
+}
+
+.ra-card-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5em;
+}
+
+.ra-card-title,
+.ra-card .ra-desc,
+.ra-card-meta,
+.ra-card-ratings {
+  margin: 0;
+}
+
+.ra-card-meta,
+.ra-card-ratings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15em 1em;
+  color: var(--ra-text-muted);
+  font-size: 0.84em;
+  overflow-wrap: anywhere;
+}
+
+.ra-card-ratings strong {
+  color: var(--ra-text);
+  font-weight: 600;
+}
+
+.ra-card .ra-details {
+  margin-top: 0.3rem;
+  cursor: default;
+}
+
+/* ---------- Details ---------- */
+.ra-details {
+  display: grid;
+  gap: 0.85rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--ra-border);
+  border-left: 4px solid var(--lv-strong);
+  border-radius: 0.6rem;
+  background: var(--ra-background);
+  color: var(--ra-text);
+  font-size: 0.95em;
+  cursor: default;
+}
+
+.ra-details-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.ra-details-heading {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.ra-details-ref {
+  margin: 0;
+  color: var(--ra-text-muted);
+  font-size: 0.78em;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
+.ra-details-title {
+  margin: 0;
+  color: var(--ra-heading);
+  font-size: 1.05em;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.ra-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 1px solid var(--ra-border);
+  border-radius: 0.45rem;
+  background: var(--ra-background);
+  color: var(--ra-text-muted);
+  font-size: 1.15em;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ra-close:hover {
+  border-color: var(--ra-accent);
+  color: var(--ra-heading);
+}
+
+.ra-details-desc {
+  margin: 0;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.ra-assess,
+.ra-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8.5em, 100%), 1fr));
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.ra-assess > div,
+.ra-meta > div {
+  display: grid;
+  align-content: start;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.ra-assess > div {
+  padding: 0.5em 0.7em;
+  border-radius: 0.45rem;
+  background: var(--ra-surface);
+}
+
+.ra-assess dt,
+.ra-meta dt {
+  color: var(--ra-text-muted);
+  font-size: 0.7em;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ra-assess dd,
+.ra-meta dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4em;
+  margin: 0;
+  color: var(--ra-heading);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ra-formula {
+  color: var(--ra-text-muted);
+  font-size: 0.82em;
+  font-weight: 400;
+}
+
+.ra-action {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.6em 0.8em;
+  border-radius: 0.45rem;
+  background: color-mix(in srgb, var(--lv-bg) 45%, var(--ra-background));
+  box-shadow: inset 3px 0 0 var(--lv-strong);
+}
+
+.ra-action p:last-child {
+  margin: 0;
+  color: var(--ra-text);
+  overflow-wrap: anywhere;
+}
+
+.ra-action strong {
+  color: var(--ra-heading);
+}
+
+.ra-mitigation ul {
+  display: grid;
+  gap: 0.3em;
+  margin: 0.35em 0 0;
+  padding-left: 1.2em;
+}
+
+.ra-mitigation li {
+  overflow-wrap: anywhere;
+}
+
+.ra-details-hint {
+  margin: 0;
+  padding: 0.9rem 1rem;
+  border: 1px dashed var(--ra-border);
+  border-radius: 0.6rem;
+  color: var(--ra-text-muted);
+  font-size: 0.86em;
+}
+
+/* ---------- Narrow containers (width measured by the component) ---------- */
+.ra[data-compact] .ra-summary {
+  grid-template-columns: 1fr;
+}
+
+.ra[data-compact] .ra-field {
+  flex: 1 1 calc(50% - 0.4rem);
+  max-width: none;
+}
+
+.ra[data-compact] .ra-search {
+  flex-basis: 100%;
+}
+
+/* Axis labels become numbers (with a key under the heatmap), leaving the width to the cells. */
+.ra[data-compact] .ra-hm {
+  grid-template-columns: 1.1em 1.4em repeat(var(--ra-cols), minmax(0, 1fr));
+  gap: 2px;
+}
+
+.ra[data-compact] .ra-heatmap,
+.ra[data-compact] .ra-levels {
+  padding: 0.8rem 0.75rem;
+}
+
+.ra[data-compact] .ra-cell {
+  padding: 0.1em;
+  overflow: hidden;
+}
+
+.ra[data-compact] .ra-cell-score {
+  font-size: 0.8em;
+}
+
+.ra[data-compact] .ra-cell-count {
+  top: 0.1em;
+  right: 0.1em;
+}
+
+/* ---------- Print: everything visible, no controls ---------- */
+@media print {
+  .ra {
+    border: 0;
+    padding: 0;
+    box-shadow: none;
+  }
+
+  .ra-filters,
+  .ra-clear,
+  .ra-close,
+  .ra-details-hint {
+    display: none !important;
+  }
+
+  .ra-body {
+    grid-template-columns: 1fr !important;
+  }
+
+  .ra-scroll {
+    max-height: none !important;
+    overflow: visible;
+  }
+
+  .ra-table {
+    min-width: 0;
+  }
+
+  .ra-row,
+  .ra-card,
+  .ra-heatmap,
+  .ra-details {
+    break-inside: avoid;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ra * {
+    transition: none !important;
+  }
+}

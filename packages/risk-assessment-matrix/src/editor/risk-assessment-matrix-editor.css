@@ -1,0 +1,617 @@
+/* ==========================================================================
+   Risk Assessment Matrix editor — editing on top of the renderer.
+   Colours: --rae-* / --ed-* variables derived from the active theme.
+   ========================================================================== */
+
+.rae {
+  display: grid;
+  gap: 0.9rem;
+  padding: clamp(0.6rem, 2vw, 1.1rem);
+  border-radius: 1rem;
+  background: var(--rae-bg);
+  color: var(--rae-text);
+  font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+}
+
+.rae *,
+.rae *::before,
+.rae *::after {
+  box-sizing: border-box;
+}
+
+.rae > * {
+  min-width: 0;
+}
+
+.rae-vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.rae svg {
+  flex: none;
+}
+
+/* ---------- Toolbar, toast ---------- */
+.rae-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1.4rem;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--rae-border);
+  border-radius: 0.7rem;
+  background: var(--rae-panel);
+}
+
+.rae-toolbar-end,
+.rae-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+}
+
+.rae-count,
+.rae-muted {
+  color: var(--rae-muted);
+  font-size: 0.84rem;
+}
+
+.rae-count strong {
+  color: var(--rae-heading);
+}
+
+.rae-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--rae-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.rae-saved.is-error,
+.rae .te-link.is-armed,
+.rae-warn {
+  color: #b45309;
+}
+
+.rae-toast {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--rae-border);
+  border-radius: 0.6rem;
+  background: var(--rae-panel);
+  font-size: 0.86rem;
+}
+
+.rae-saved svg,
+.rae-tools svg,
+.rae-add svg,
+.rae-btn svg {
+  width: 0.85rem;
+  height: 0.85rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---------- Inline fields inside the matrix ---------- */
+.ed-scope .ra .te-field {
+  margin: 0;
+}
+
+.ra.is-editable .ra-kicker.is-empty:not(:focus),
+.ra.is-editable .ra-subtitle.is-empty:not(:focus) {
+  opacity: 0.6;
+}
+
+/* ---------- Row tools (float over the end of the title cell) ---------- */
+.rae-tools {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.2rem;
+}
+
+.rae-tools button {
+  display: grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  padding: 0;
+  border: 1px solid var(--rae-border);
+  border-radius: 0.35rem;
+  background: var(--rae-panel);
+  color: var(--rae-muted);
+  cursor: pointer;
+}
+
+.rae-tools button:hover:not(:disabled) {
+  border-color: var(--rae-accent);
+  color: var(--rae-text);
+}
+
+.rae-tools button.is-danger:hover:not(:disabled) {
+  border-color: #b91c1c;
+  color: #b91c1c;
+}
+
+.rae-tools button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.ra-table .rae-row-tools {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  z-index: 2;
+  padding: 0.15em;
+  border-radius: 0.4rem;
+  background: var(--ra-background);
+  box-shadow: 0 0 0 1px var(--ra-grid-line), 0 2px 6px rgba(16, 24, 40, 0.08);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%);
+  transition: opacity 0.15s ease;
+}
+
+.ra-row:hover .rae-row-tools,
+.ra-row:focus-within .rae-row-tools,
+.ra-row.is-selected .rae-row-tools {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* The selected row always shows its tools: keep the title clear of them. */
+.ra.is-editable .ra-row.is-selected .ra-title-text {
+  padding-right: 7.4em;
+}
+
+.ra-card .rae-row-tools {
+  margin-left: auto;
+}
+
+.rae-tools button:focus-visible,
+.rae-add:focus-visible,
+.rae-btn:focus-visible,
+.rae-segmented button:focus-visible,
+.rae-details summary:focus-visible {
+  outline: 2px solid var(--ed-focus);
+  outline-offset: 2px;
+}
+
+.rae-add,
+.rae-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 2.2rem;
+  padding: 0.35rem 0.9rem;
+  border: 1px dashed var(--rae-border);
+  border-radius: 0.55rem;
+  background: transparent;
+  color: var(--rae-accent);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.rae-add {
+  justify-self: start;
+}
+
+.rae-btn {
+  border-style: solid;
+}
+
+.rae-add:hover:not(:disabled),
+.rae-btn:hover:not(:disabled) {
+  border-style: solid;
+  border-color: var(--rae-accent);
+}
+
+.rae-add:disabled,
+.rae-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ---------- Risk form (inside the details) ---------- */
+.rae-form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.rae-form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+  gap: 0.7rem 0.9rem;
+}
+
+.rae-form-row > .rae-field-grow {
+  grid-column: span 2;
+}
+
+.rae-score {
+  display: flex;
+  align-items: center;
+  min-height: 2.15rem;
+  margin: 0;
+}
+
+.rae-action {
+  margin: 0;
+  padding: 0.5rem 0.7rem;
+  border-radius: 0.45rem;
+  background: var(--rae-bg);
+  font-size: 0.84rem;
+}
+
+/* ---------- Panels ---------- */
+.rae-panel {
+  display: grid;
+  gap: 0.9rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--rae-border);
+  border-radius: 0.8rem;
+  background: var(--rae-panel);
+}
+
+.rae-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.4rem 1rem;
+}
+
+.rae-panel-head h3 {
+  margin: 0;
+  color: var(--rae-heading);
+  font-size: 1rem;
+}
+
+.rae-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+  gap: 0.9rem 1.4rem;
+}
+
+.rae-grid-top,
+.rae-grid-wide {
+  margin-top: 0.8rem;
+}
+
+.rae-grid-wide {
+  grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
+}
+
+.rae-field {
+  display: grid;
+  align-content: start;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.rae-field-wide {
+  grid-column: 1 / -1;
+}
+
+.rae-field-label {
+  margin: 0;
+  color: var(--rae-muted);
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.rae-field .te-theme {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.rae-segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.rae-segmented button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--rae-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--rae-text);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.rae-segmented button[aria-pressed="true"] {
+  border-color: var(--rae-accent);
+  box-shadow: inset 0 0 0 1px var(--rae-accent);
+  color: var(--rae-heading);
+}
+
+.rae-dot {
+  width: 0.85rem;
+  height: 0.85rem;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--rae-border);
+}
+
+.rae-color {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  border: 1px solid var(--rae-border);
+  border-radius: 0.45rem;
+  background: var(--rae-panel);
+  cursor: pointer;
+}
+
+.rae-color:focus-within {
+  outline: 2px solid var(--ed-focus);
+  outline-offset: 1px;
+}
+
+.rae-swatch {
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--rae-border);
+}
+
+.rae-color input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.rae-input,
+.rae-code-area {
+  width: 100%;
+  min-height: 2.15rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--rae-border);
+  border-radius: 0.45rem;
+  background: var(--rae-panel);
+  color: var(--rae-text);
+  font: inherit;
+  font-size: 0.86rem;
+}
+
+textarea.rae-input {
+  resize: vertical;
+}
+
+.rae-input:focus,
+.rae-code-area:focus {
+  outline: none;
+  border-color: var(--rae-accent);
+  box-shadow: 0 0 0 1px var(--rae-accent);
+}
+
+.rae-input:disabled {
+  opacity: 0.6;
+}
+
+.rae-input.is-invalid {
+  border-color: #b91c1c;
+}
+
+.rae .te-hint-error,
+.rae .rae-danger {
+  color: #b91c1c;
+}
+
+.rae-code-area {
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.rae-details summary {
+  color: var(--rae-heading);
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.rae-badge {
+  margin-left: 0.5rem;
+  padding: 0.05rem 0.5rem;
+  border: 1px solid var(--rae-accent);
+  border-radius: 999px;
+  color: var(--rae-accent);
+  font-size: 0.7rem;
+}
+
+.rae-overrides {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr));
+  gap: 0.45rem 1rem;
+  margin-top: 0.6rem;
+}
+
+.rae-override {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.84rem;
+}
+
+.rae-override-name {
+  flex: 1;
+}
+
+.rae-override.is-custom .rae-override-name {
+  color: var(--rae-heading);
+  font-weight: 700;
+}
+
+/* Scales */
+.rae-scale {
+  display: grid;
+  align-content: start;
+  gap: 0.6rem;
+}
+
+.rae-scale-list {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rae-scale-list li {
+  display: grid;
+  grid-template-columns: 1.6rem minmax(0, 1fr) minmax(0, 1.4fr);
+  align-items: end;
+  gap: 0.5rem;
+}
+
+.rae-scale-num {
+  display: grid;
+  place-items: center;
+  height: 2.15rem;
+  border-radius: 0.4rem;
+  background: var(--rae-bg);
+  color: var(--rae-heading);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+/* Severity levels */
+.rae-levels {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rae-level {
+  display: grid;
+  grid-template-columns: 1.2rem minmax(7rem, 1fr) minmax(5.5rem, 7rem) minmax(6.5rem, 8rem) minmax(12rem, 2.2fr) auto;
+  align-items: start;
+  gap: 0.6rem 0.8rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--rae-border);
+  border-radius: 0.6rem;
+}
+
+.rae-level-swatch {
+  width: 1.2rem;
+  height: 1.2rem;
+  margin-top: 1.55rem;
+  border-radius: 0.3rem;
+}
+
+.rae-level-range {
+  margin: 1.6rem 0 0;
+  color: var(--rae-muted);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Reports */
+.rae-report {
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--rae-bg);
+  color: var(--rae-text);
+  font-size: 0.82rem;
+}
+
+.rae-report:empty {
+  display: none;
+}
+
+.rae-report.has-warnings {
+  box-shadow: inset 3px 0 0 #d97706;
+}
+
+.rae-report.is-ok {
+  box-shadow: inset 3px 0 0 var(--rae-accent);
+}
+
+.rae-report ul {
+  margin: 0.3rem 0 0;
+  padding-left: 1.2rem;
+}
+
+.rae-report p {
+  margin: 0;
+}
+
+@media (max-width: 64rem) {
+  .rae-level {
+    grid-template-columns: 1.2rem repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+  }
+
+  .rae-level-wide {
+    grid-column: 2 / -1;
+  }
+}
+
+@media (max-width: 36rem) {
+  .rae-scale-list li {
+    grid-template-columns: 1.6rem minmax(0, 1fr);
+  }
+
+  .rae-scale-list li > :last-child {
+    grid-column: 2;
+  }
+
+  .rae-form-row > .rae-field-grow {
+    grid-column: auto;
+  }
+}
+
+@media (hover: none) {
+  .ra-table .rae-row-tools {
+    position: static;
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
+    box-shadow: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rae-row-tools {
+    transition: none !important;
+  }
+}

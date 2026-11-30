@@ -1,0 +1,426 @@
+<!doctype html><html><body style="margin:0;background:#fff">
+<iframe id="f" style="border:0;width:1400px;height:900px"></iframe>
+<pre id="out" style="font:13px monospace;white-space:pre-wrap">waiting</pre>
+<script>
+// Risk Assessment Matrix: data model, scoring and validation; heatmap (scores, severity colours,
+// counts, cell filter, keyboard), register (order, sorting, filters, search), details of the
+// selected risk, summary and severity levels; editing (risk form, add / insert / move / delete,
+// Undo, title in place), scales, scoring method, thresholds, labels, appearance, JSON import,
+// responsive layouts, persistence.
+const KEY = 'agile-infographics.risk-assessment-matrix.v1', AKEY = KEY + '.appearance';
+const f = document.getElementById('f'); const R = []; const errors = []; const notes = [];
+const ok = (n, c, extra = '') => R.push((c ? 'PASS ' : 'FAIL ') + n + (c ? '' : '  ' + extra));
+const wait = ms => new Promise(r => setTimeout(r, ms));
+let d, w;
+function load(width = 1400) {
+  f.style.width = width + 'px';
+  return new Promise(res => {
+    f.onload = async () => {
+      d = f.contentDocument; w = f.contentWindow;
+      w.addEventListener('error', e => errors.push(String(e.message)));
+      const ce = w.console.error; w.console.error = (...a) => { errors.push(a.join(' ')); ce.apply(w.console, a); };
+      for (let i = 0; i < 60 && !d.querySelector('.ra'); i++) await wait(100);
+      const st = d.createElement('style'); st.textContent = '*{transition:none!important;animation:none!important}'; d.head.appendChild(st);
+      await wait(250); res();
+    };
+    f.src = '/index.html?' + Math.random() + '#/risk-assessment-matrix';
+  });
+}
+const $ = s => d.querySelector(s), $$ = s => [...d.querySelectorAll(s)];
+function type(el, text) {
+  el.focus();
+  const proto = el.tagName === 'TEXTAREA' ? w.HTMLTextAreaElement.prototype : el.tagName === 'SELECT' ? w.HTMLSelectElement.prototype : w.HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, text);
+  el.dispatchEvent(new w.Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+}
+const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+const key = (el, k, extra = {}) => el.dispatchEvent(new w.KeyboardEvent('keydown', { key: k, bubbles: true, ...extra }));
+const stored = () => JSON.parse(w.localStorage.getItem(KEY));
+const risk = id => stored().risks.find(r => r.id === id);
+const row = id => $(`.ra-row[data-risk="${id}"]`);
+const rows = () => $$('[data-risk]:is(.ra-row, .ra-card)');
+const ids = () => rows().map(r => r.dataset.risk);
+const cellEl = (i, l) => $(`.ra-cell[data-cell="${i}:${l}"]`);
+const tool = (id, a) => $(`[data-tools-for="${id}"] [data-action="${a}"]`);
+const form = () => $('[data-risk-form]');
+const inputIn = (scope, label) => [...scope.querySelectorAll('label')].find(l => l.textContent.trim().startsWith(label))?.control;
+const view = async name => { click($$('.gl-view button').find(b => b.textContent.trim() === name)); await wait(200); };
+const seg = (label, text) => [...d.querySelectorAll(`[role="group"][aria-label="${label}"] button`)].find(b => b.textContent.trim() === text);
+const filter = name => $(`select[data-filter="${name}"]`);
+const status = () => $('.ra-status p').textContent.replace(/\s+/g, ' ').trim();
+const rgb = s => { const v = s.replace(/^color\(srgb/, '').match(/[\d.]+/g).map(Number).slice(0, 3); return s.startsWith('color(srgb') ? v.map(x => x * 255) : v; };
+const lum = c => { const [r, g, b] = rgb(c).map(x => { x /= 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+const bgOf = el => { let e = el; while (e) { const c = getComputedStyle(e).backgroundColor; if (c && c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') return c; e = e.parentElement; } return 'rgb(255, 255, 255)'; };
+const readable = el => cr(getComputedStyle(el).color, bgOf(el)) >= 4.5;
+
+function integrity(tag) {
+  const bad = [];
+  const de = d.documentElement; if (de.scrollWidth > de.clientWidth + 1) {
+    bad.push(`page h-overflow ${de.scrollWidth}>${de.clientWidth}`);
+    // Name the outermost elements that stick out, to make a failure easy to fix.
+    $$('body *').filter(e => e.getBoundingClientRect().right > de.clientWidth + 1 && !e.parentElement?.closest('.ra-scroll') && !(e.parentElement && e.parentElement.getBoundingClientRect().right > de.clientWidth + 1)).slice(0, 3).forEach(e => bad.push(`wide: ${e.tagName.toLowerCase()}.${String(e.className).split(' ')[0]}`));
+  }
+  const box = $('.ra').getBoundingClientRect();
+  $$('.ra > *:not(.ra-vh), .ra-side > *, .ra-main > *:not(.ra-scroll)').forEach(e => { const r = e.getBoundingClientRect(); if (r.width && (r.right > box.right + 1 || r.left < box.left - 1)) bad.push('outside ' + e.className); });
+  $$('.ra-risk-btn, .ra-details-title, .ra-hm-label, .ra-level-action').forEach(e => { if (e.scrollWidth > e.clientWidth + 2) bad.push('text overflow ' + e.className); });
+  ok(`[${tag}] nothing overflowing the page or its panel`, bad.length === 0, JSON.stringify([...new Set(bad)].slice(0, 6)));
+}
+async function importData(obj) {
+  const ta = $('[data-panel="data"] textarea:not([readonly])');
+  type(ta, typeof obj === 'string' ? obj : JSON.stringify(obj)); await wait(30);
+  click($('[data-action="import"]')); await wait(250);
+  return $('[data-panel="data"] .rae-report').textContent;
+}
+const LEVEL = s => s >= 17 ? 'critical' : s >= 11 ? 'high' : s >= 6 ? 'medium' : s >= 3 ? 'low' : 'very-low';
+
+async function run() {
+  localStorage.removeItem(KEY); localStorage.removeItem(AKEY);
+  await load(1400);
+  const s0 = stored();
+
+  // ---- Data, scoring and rendering ----
+  ok('example: 13 risks on the default 5 × 5 scales, product scoring, 5 severity levels', s0.risks.length === 13 && s0.impactScale.length === 5 && s0.likelihoodScale.length === 5 && s0.method === 'product' && s0.levels.map(l => l.id).join() === 'very-low,low,medium,high,critical');
+  ok('stored data is the normalised form (labels, scale descriptions, mitigation lists)', s0.version === 1 && s0.labels.impact === 'Impact' && s0.labels.risk === 'Risk' && s0.impactScale.every(s => typeof s.description === 'string') && s0.risks.every(r => Array.isArray(r.mitigation) && typeof r.description === 'string'));
+  ok('first severity level starts at the lowest score; thresholds increase', s0.levels.map(l => l.min).join() === '1,3,6,11,17');
+  ok('light, side-by-side layout on a wide screen (heatmap beside the register)', $('.ra').dataset.layout === 'split' && $('.ra').dataset.view === 'table' && lum(getComputedStyle($('.ra')).backgroundColor) > 0.95 && $('.ra-side .ra-heatmap') && $('.ra-main .ra-table'));
+  const cells = $$('.ra-cell');
+  ok('heatmap: one cell per impact × likelihood (25), highest impact on top', cells.length === 25 && cells[0].dataset.cell === '5:1' && cells[24].dataset.cell === '1:5');
+  ok('every cell shows impact × likelihood as its score', cells.every(c => { const [i, l] = c.dataset.cell.split(':').map(Number); return c.querySelector('.ra-cell-score').textContent === String(i * l); }));
+  ok('every cell takes the severity of its score (thresholds 1 / 3 / 6 / 11 / 17)', cells.every(c => { const [i, l] = c.dataset.cell.split(':').map(Number); return c.dataset.level === LEVEL(i * l); }));
+  ok('cells of one severity share a colour; different severities differ', new Set(cells.filter(c => c.dataset.level === 'high').map(c => getComputedStyle(c).backgroundColor)).size === 1 && new Set(['very-low', 'low', 'medium', 'high', 'critical'].map(l => getComputedStyle(cells.find(c => c.dataset.level === l)).backgroundColor)).size === 5);
+  ok('severity colours run soft green → light green → yellow → orange → red', (() => { const c = l => rgb(getComputedStyle(cells.find(x => x.dataset.level === l)).backgroundColor); const [vl, lo, me, hi, cri] = ['very-low', 'low', 'medium', 'high', 'critical'].map(c); return vl[1] > vl[0] && lo[1] > lo[2] && me[0] > 230 && me[1] > 200 && hi[0] > hi[1] && hi[1] > hi[2] && cri[0] > cri[1] + 40 && [vl, lo, me, hi, cri].every(x => Math.max(...x) > 160); })());
+  const expectCounts = {}; s0.risks.forEach(r => { const k = `${r.impact}:${r.likelihood}`; expectCounts[k] = (expectCounts[k] || 0) + 1; });
+  ok('cell counts match the ratings (badge only where risks are; total 13)', cells.every(c => Number(c.dataset.count) === (expectCounts[c.dataset.cell] || 0) && Boolean(c.querySelector('.ra-cell-count')) === Boolean(expectCounts[c.dataset.cell])) && cells.reduce((n, c) => n + Number(c.dataset.count), 0) === 13);
+  ok('cells have full accessible names (axes, levels, score, severity, count)', cellEl(4, 4).getAttribute('aria-label') === 'Impact Major (4) × Likelihood Likely (4): score 16, High. 1 risk.' && cellEl(1, 1).getAttribute('aria-label').endsWith('0 risks.'));
+  ok('axis labels: impact levels on rows, likelihood levels on columns', $$('.ra-hm-rowlabel .ra-hm-label').map(e => e.textContent).join() === 'Severe,Major,Moderate,Minor,Insignificant' && $$('.ra-hm-collabel .ra-hm-label').map(e => e.textContent).join() === 'Rare,Unlikely,Possible,Likely,Almost certain');
+  ok('register: one row per risk, in data order, as row headers', ids().join() === s0.risks.map(r => r.id).join() && rows().every(r => r.querySelector('th[scope="row"]')));
+  ok('register shows the score and severity name of each risk', s0.risks.every(r => { const chip = row(r.id).querySelector('.ra-score'); return chip.querySelector('strong').textContent === String(r.impact * r.likelihood) && chip.dataset.level === LEVEL(r.impact * r.likelihood) && chip.textContent.includes($(`.ra-level-list li[data-level="${chip.dataset.level}"] strong`).textContent); }));
+  const both = row('sm-supply').querySelector('[data-rating="both"]');
+  ok('narrower register: owner and category under the title, ratings as one column', $('.ra').dataset.register === 'narrow' && !$('.ra-col-cat') && row('sm-supply').querySelector('.ra-meta-line').textContent.includes('Head of Procurement') && row('sm-supply').querySelector('.ra-meta-line').textContent.includes('Supply chain') && both.querySelector('[aria-hidden]').textContent.trim() === '×' && /^4 \(Major\)/.test(both.textContent) && /4 \(Likely\)$/.test(both.textContent));
+  ok('summary: total and one chip per severity with its count', /13\s*risks/.test($('.ra-total').textContent) && $$('.ra-level-chip').map(b => `${b.dataset.level}:${b.querySelector('strong').textContent}`).join() === 'critical:1,high:4,medium:4,low:3,very-low:1');
+  ok('summary: distribution bar has one segment per severity present', $$('.ra-dist span').length === 5);
+  ok('severity levels: score ranges, required actions and counts', $$('.ra-level-list .ra-level-range').map(e => e.textContent).join('|') === 'Score 17–25|Score 11–16|Score 6–10|Score 3–5|Score 1–2' && $$('.ra-level-action').length === 5 && $('.ra-level-list li[data-level="high"] .ra-level-count').textContent === '4 risks');
+  ok('readable: every heatmap cell (≥ 4.5:1)', cells.every(c => cr(getComputedStyle(c).color, getComputedStyle(c).backgroundColor) >= 4.5));
+  ok('readable: score chips, titles, muted text, headers (≥ 4.5:1)', $$('.ra-score').every(e => cr(getComputedStyle(e).color, getComputedStyle(e).backgroundColor) >= 4.5) && readable($('.ra-risk-btn')) && readable($('.ra-meta-line')) && readable($('.ra-table thead th')) && readable($('.ra-title')));
+  ok('severity is never shown by colour alone (names written out)', $$('.ra-score:not(.is-unrated) .ra-score-label').length === 13 && $$('.ra-level-chip').every(b => b.textContent.trim().length > 2));
+
+  // ---- Display mode: selection and details ----
+  await view('Display');
+  ok('display mode: no editing controls', !$('.rae-toolbar') && !$('[data-tools-for]') && !$('[data-risk-form]') && !$('[data-panel]'));
+  ok('no risk selected: a hint where the details go', $('.ra-details-hint') && !$('.ra-details'));
+  click(row('sm-billing').querySelector('.ra-risk-btn')); await wait(60);
+  const det = $('.ra-details');
+  ok('selecting a risk opens its details beside the heatmap', det && det.dataset.details === 'sm-billing' && $('.ra-side').contains(det) && row('sm-billing').classList.contains('is-selected') && row('sm-billing').querySelector('.ra-risk-btn').getAttribute('aria-expanded') === 'true');
+  ok('details: reference, title and description', det.querySelector('.ra-details-ref').textContent === 'SM-04' && det.querySelector('.ra-details-title').textContent.startsWith('Billing errors') && det.querySelector('.ra-details-desc').textContent.includes('cut-over'));
+  ok('details: assessment (impact 4 · Major, likelihood 3 · Possible, score 12 High, 4 × 3)', /4 · Major/.test(det.querySelector('.ra-assess').textContent) && /3 · Possible/.test(det.querySelector('.ra-assess').textContent) && det.querySelector('.ra-score strong').textContent === '12' && det.querySelector('.ra-score').dataset.level === 'high' && det.querySelector('.ra-formula').textContent.replace(/\s+/g, ' ').trim() === '4 × 3');
+  ok('details: required action of its severity', det.querySelector('[data-action-level="high"]').textContent.includes('Escalate: bring to senior management'));
+  ok('details: owner, category and mitigation actions', det.querySelector('.ra-meta').textContent.includes('Billing Operations Manager') && det.querySelector('.ra-meta').textContent.includes('Operations') && det.querySelectorAll('.ra-mitigation li').length === 2);
+  ok('selecting a risk highlights its heatmap cell (only that one)', cellEl(4, 3).classList.contains('has-selected') && $$('.ra-cell.has-selected').length === 1);
+  ok('the selected row is readable on its highlight', readable(row('sm-billing').querySelector('.ra-risk-btn')));
+  click(row('sm-cyber')); await wait(60);
+  ok('clicking another row moves the selection and the cell', $('.ra-details').dataset.details === 'sm-cyber' && cellEl(5, 3).classList.contains('has-selected') && !cellEl(4, 3).classList.contains('has-selected'));
+  key(row('sm-cyber').querySelector('.ra-risk-btn'), 'Escape'); await wait(60);
+  ok('Esc closes the details', !$('.ra-details') && !$('.ra-cell.has-selected'));
+  click(row('sm-cyber').querySelector('.ra-risk-btn')); await wait(40);
+  click($('[data-action="close-details"]')); await wait(40);
+  ok('the close button closes the details', !$('.ra-details'));
+
+  // ---- Heatmap filter ----
+  click(cellEl(4, 4)); await wait(60);
+  ok('selecting a cell filters the register to its risks', ids().join() === 'sm-supply' && cellEl(4, 4).getAttribute('aria-pressed') === 'true' && /Showing 1 of 13 risks/.test(status()) && status().includes('Impact Major (4) × Likelihood Likely (4)'));
+  ok('the filtered cell is marked; the others keep their counts', cellEl(4, 4).classList.contains('is-on') && Number(cellEl(5, 4).dataset.count) === 1);
+  click(cellEl(4, 4)); await wait(60);
+  ok('selecting the same cell again clears the cell filter', rows().length === 13 && !$('.ra-cell.is-on'));
+  click(cellEl(1, 1)); await wait(60);
+  ok('an empty cell: "no risks match" with Clear filters', rows().length === 0 && $('.ra-none').textContent.includes('No risks match'));
+  click($('.ra-none .ra-clear')); await wait(60);
+  ok('Clear filters shows every risk again', rows().length === 13);
+  click(cellEl(4, 3)); await wait(40);
+  click(row('sm-billing').querySelector('.ra-risk-btn')); await wait(40);
+  ok('cell filter and selection together: cell marked twice (filter + selected)', cellEl(4, 3).classList.contains('is-on') && cellEl(4, 3).classList.contains('has-selected'));
+  key(row('sm-billing').querySelector('.ra-risk-btn'), 'Escape'); await wait(40);
+  key($('.ra-risk-btn'), 'Escape'); await wait(40);
+  ok('Esc closes the details first, then clears the cell filter', !$('.ra-details') && !$('.ra-cell.is-on') && rows().length === 13);
+  const tabbable = $$('.ra-cell').filter(c => c.tabIndex === 0);
+  ok('keyboard: exactly one heatmap cell is in the tab order', tabbable.length === 1);
+  tabbable[0].focus(); key(tabbable[0], 'ArrowRight'); await wait(20);
+  const a1 = d.activeElement.dataset.cell; key(d.activeElement, 'ArrowDown'); await wait(20);
+  const a2 = d.activeElement.dataset.cell; key(d.activeElement, 'End'); await wait(20);
+  ok('keyboard: arrows and End move between cells (right, down, end of row)', a1 === '5:2' && a2 === '4:2' && d.activeElement.dataset.cell === '4:5');
+  key(d.activeElement, 'Enter'); click(d.activeElement); await wait(40);
+  ok('keyboard: activating a cell filters', cellEl(4, 5).getAttribute('aria-pressed') === 'true' && rows().length === 0);
+  click(cellEl(4, 5)); await wait(40);
+
+  // ---- Filters, search, sorting ----
+  click($('.ra-level-chip[data-level="high"]')); await wait(60);
+  ok('severity chip filters to that severity (4 High)', ids().join() === 'sm-supply,sm-coverage,sm-billing,sm-cyber' && $('.ra-level-chip[data-level="high"]').getAttribute('aria-pressed') === 'true' && filter('level').value === 'high');
+  ok('heatmap dims cells of other severities', $$('.ra-cell.is-dim').length === 25 - $$('.ra-cell[data-level="high"]').length && !$('.ra-cell[data-level="high"].is-dim'));
+  click($('.ra-level-chip[data-level="high"]')); await wait(40);
+  ok('the same chip again clears it', rows().length === 13 && !$('.ra-cell.is-dim'));
+  type(filter('category'), 'Technology'); await wait(60);
+  ok('category filter (Technology → 2)', ids().join() === 'sm-coverage,sm-cyber');
+  ok('heatmap counts follow the other filters', $$('.ra-cell').reduce((n, c) => n + Number(c.dataset.count), 0) === 2 && cellEl(3, 4).dataset.count === '1' && cellEl(5, 3).dataset.count === '1');
+  type(filter('category'), ''); type(filter('owner'), 'Field Services Manager'); await wait(60);
+  ok('owner filter (Field Services Manager → 2)', ids().join() === 'sm-installers,sm-legacy');
+  type(filter('owner'), ''); type(filter('min-score'), '12'); await wait(60);
+  ok('minimum score filter (12 or more → 5)', rows().length === 5 && ids().every(id => { const r = risk(id); return r.impact * r.likelihood >= 12; }));
+  ok('cells below the minimum are dimmed', cellEl(2, 2).classList.contains('is-dim') && !cellEl(4, 3).classList.contains('is-dim'));
+  type(filter('min-score'), ''); await wait(20);
+  const search = $('.ra-search input');
+  type(search, 'billing'); await wait(60);
+  ok('search covers titles and owners (billing → 2)', ids().join() === 'sm-data,sm-billing');
+  type(search, 'antenna'); await wait(60);
+  ok('search covers mitigation actions', ids().join() === 'sm-coverage');
+  type(search, 'operations'); type(filter('category'), 'Operations'); await wait(60);
+  ok('filters combine (search + category)', ids().join() === 'sm-billing,sm-legacy' && /Showing 2 of 13/.test(status()));
+  key(search, 'Escape'); await wait(40);
+  ok('Esc in the search box clears the search only', search.value === '' && filter('category').value === 'Operations');
+  click($('[data-action="clear-filters"]')); await wait(60);
+  ok('Clear filters resets every filter', rows().length === 13 && filter('category').value === '' && !$('[data-action="clear-filters"]'));
+  click($('.ra-sort[data-sort="score"]')); await wait(60);
+  ok('sort by score: highest first; ties keep the register order', ids().join() === 'sm-data,sm-supply,sm-cyber,sm-coverage,sm-billing,sm-installers,sm-regulator,sm-appointments,sm-budget,sm-safety,sm-battery,sm-legacy,sm-fatigue' && $('.ra-sort[data-sort="score"]').closest('th').getAttribute('aria-sort') === 'descending');
+  click($('.ra-sort[data-sort="score"]')); await wait(60);
+  ok('again: lowest first', ids()[0] === 'sm-fatigue' && ids()[12] === 'sm-data' && $('.ra-sort[data-sort="score"]').closest('th').getAttribute('aria-sort') === 'ascending');
+  click($('.ra-sort[data-sort="score"]')); await wait(60);
+  ok('a third time: back to the register order', ids().join() === s0.risks.map(r => r.id).join() && !$('th[aria-sort]'));
+  click($('.ra-sort[data-sort="title"]')); await wait(60);
+  ok('sort by title (A–Z)', ids().slice(0, 4).join() === 'sm-billing,sm-fatigue,sm-data,sm-cyber' && $('.ra-sort[data-sort="title"]').closest('th').getAttribute('aria-sort') === 'ascending');
+  click($('.ra-sort[data-sort="title"]')); click($('.ra-sort[data-sort="title"]')); await wait(60);
+  integrity('1400 display');
+
+  // ---- Editing ----
+  await view('Edit');
+  ok('edit mode: toolbar, row tools, add button and panels', $('.rae-toolbar') && $$('[data-tools-for]').length === 13 && $('[data-action="add-risk-end"]') && $('[data-panel="levels"]') && $('[data-panel="scales"]') && $('[data-panel="appearance"]') && $('[data-panel="data"]'));
+  click(row('sm-billing').querySelector('.ra-risk-btn')); await wait(60);
+  ok('selecting a risk opens its form in the details', form()?.dataset.riskForm === 'sm-billing' && $('.ra-details').contains(form()));
+  type(form().querySelector('[data-rating-select="impact"]'), '5'); await wait(60);
+  ok('changing the impact re-scores the risk (5 × 3 = 15, High)', risk('sm-billing').impact === 5 && row('sm-billing').querySelector('.ra-score strong').textContent === '15' && form().querySelector('[data-score-preview]').dataset.scorePreview === '15');
+  ok('the heatmap follows: counts and the selected cell move', cellEl(5, 3).dataset.count === '2' && cellEl(4, 3).dataset.count === '0' && cellEl(5, 3).classList.contains('has-selected'));
+  type(form().querySelector('[data-rating-select="likelihood"]'), '4'); await wait(60);
+  ok('raising the likelihood crosses into Critical (20)', row('sm-billing').querySelector('.ra-score').dataset.level === 'critical' && $('.ra-level-chip[data-level="critical"] strong').textContent === '2' && form().textContent.includes('Act now'));
+  click($('[data-action="undo"]')); await wait(60); click($('[data-action="undo"]')); await wait(60);
+  ok('Undo restores both ratings', risk('sm-billing').impact === 4 && risk('sm-billing').likelihood === 3);
+  type(form().querySelector('[data-rating-select="impact"]'), ''); await wait(60);
+  ok('a rating can be cleared: "Not rated", counted as unrated', risk('sm-billing').impact === null && row('sm-billing').querySelector('.ra-score').classList.contains('is-unrated') && /1 not rated/.test($('.ra-total').textContent) && !$('.ra-cell.has-selected'));
+  click($('[data-action="undo"]')); await wait(60);
+  const titleIn = inputIn(form(), 'Risk (required)');
+  type(titleIn, 'Billing errors after cut-over'); await wait(40);
+  ok('title edited in the form (register and details follow)', risk('sm-billing').title === 'Billing errors after cut-over' && row('sm-billing').querySelector('.ra-risk-btn').textContent === 'Billing errors after cut-over');
+  type(titleIn, '   '); await wait(40);
+  ok('an empty title is refused (required)', risk('sm-billing').title === 'Billing errors after cut-over' && titleIn.getAttribute('aria-invalid') === 'true');
+  type(titleIn, 'Billing errors after cut-over'); titleIn.blur(); await wait(20);
+  type(inputIn(form(), 'Description'), 'New description'); type(inputIn(form(), 'ID'), 'SM-04B');
+  type(inputIn(form(), 'Owner'), 'Revenue Assurance Lead'); type(inputIn(form(), 'Category'), 'Finance');
+  type(inputIn(form(), 'Mitigation'), 'First action\n\n  Second action  \nThird action'); await wait(60);
+  const rb = risk('sm-billing');
+  ok('description, reference, owner, category saved', rb.description === 'New description' && rb.reference === 'SM-04B' && rb.owner === 'Revenue Assurance Lead' && rb.category === 'Finance');
+  ok('mitigation: one action per line (blank lines dropped, trimmed)', JSON.stringify(rb.mitigation) === '["First action","Second action","Third action"]');
+  ok('owner and category suggestions list the values in use', $$('datalist option').some(o => o.value === 'Head of Procurement') && $$('datalist option').some(o => o.value === 'Technology'));
+  ok('the new owner appears in the owner filter', [...filter('owner').options].some(o => o.value === 'Revenue Assurance Lead'));
+  const undoes = async n => { for (let i = 0; i < n; i++) { click($('[data-action="undo"]')); await wait(30); } };
+  const title = $('textarea.ra-title');
+  type(title, 'Edited title'); await wait(40);
+  ok('matrix title edited in place', stored().title === 'Edited title');
+  // Add / insert / move / delete
+  click($('[data-action="add-risk"]')); await wait(120);
+  const st1 = stored(); const added = st1.risks[st1.risks.length - 1];
+  ok('Add risk: new unrated risk at the end with the next reference (SM-14)', st1.risks.length === 14 && added.reference === 'SM-14' && added.impact === null && added.title === 'New risk');
+  ok('the new risk is selected and its title focused', $('.ra-details').dataset.details === added.id && d.activeElement === form().querySelector('.rae-field-grow textarea'));
+  type(form().querySelector('[data-rating-select="impact"]'), '3'); type(form().querySelector('[data-rating-select="likelihood"]'), '5'); await wait(60);
+  ok('rating the new risk places it on the heatmap', cellEl(3, 5).dataset.count === '1' && risk(added.id).impact === 3);
+  click(tool('sm-supply', 'insert')); await wait(120);
+  const st2 = stored();
+  ok('insert after a risk', st2.risks[1].reference === 'SM-15' && st2.risks.length === 15);
+  const insertedId = st2.risks[1].id;
+  click(tool(insertedId, 'up')); await wait(80);
+  ok('move up', stored().risks[0].id === insertedId && rows()[0].dataset.risk === insertedId);
+  ok('move up is disabled at the top (focus stays in the toolbar)', tool(insertedId, 'up').disabled && d.activeElement.closest('[data-tools-for]')?.dataset.toolsFor === insertedId);
+  click(tool(insertedId, 'down')); await wait(80);
+  ok('move down', stored().risks[1].id === insertedId);
+  click(tool(insertedId, 'delete')); await wait(80);
+  ok('delete: removed, with an Undo toast', !risk(insertedId) && $('.rae-toast').textContent.includes('Deleted risk'));
+  click($('[data-action="toast-undo"]')); await wait(80);
+  ok('Undo from the toast brings it back in place', stored().risks[1].id === insertedId);
+  click(tool(insertedId, 'delete')); await wait(60);
+  w.document.body.focus(); key($('.rae'), 'z', { ctrlKey: true }); await wait(60);
+  ok('Ctrl+Z undoes outside text fields', stored().risks[1]?.id === insertedId);
+  click(tool(insertedId, 'delete')); click(tool(added.id, 'delete')); await wait(60);
+  type(filter('category'), 'Technology'); await wait(40);
+  click($('[data-action="add-risk"]')); await wait(100);
+  ok('adding a risk clears filters that would hide it', !filter('category').value && $('.ra-details') && rows().length === 14);
+  click(tool(stored().risks[13].id, 'delete')); await wait(60);
+
+  // ---- Severity levels ----
+  const lp = $('[data-panel="levels"]'); lp.open = true;
+  const lrow = id => lp.querySelector(`[data-level-row="${id}"]`);
+  ok('levels panel: one row per level; the first threshold is fixed', lp.querySelectorAll('[data-level-row]').length === 5 && inputIn(lrow('very-low'), 'From score').disabled);
+  type(inputIn(lrow('high'), 'From score'), '13'); await wait(60);
+  ok('raising the High threshold to 13 re-rates the 12s as Medium', stored().levels[3].min === 13 && cellEl(4, 3).dataset.level === 'medium' && cellEl(4, 4).dataset.level === 'high' && lrow('medium').querySelector('.rae-level-range').textContent === 'Scores 6–12');
+  type(inputIn(lrow('high'), 'From score'), '5'); await wait(40);
+  ok('a threshold not above the previous level is refused', stored().levels[3].min === 13 && inputIn(lrow('high'), 'From score').getAttribute('aria-invalid') === 'true');
+  type(inputIn(lrow('high'), 'From score'), '17'); await wait(40);
+  ok('a threshold not below the next level is refused', stored().levels[3].min === 13);
+  type(inputIn(lrow('high'), 'From score'), '13'); inputIn(lrow('high'), 'From score').blur();
+  type(inputIn(lrow('high'), 'Level'), 'Significant'); type(inputIn(lrow('high'), 'Required action'), 'Escalate within a week.'); await wait(60);
+  ok('level name and action edited (chips, list, details follow)', $('.ra-level-chip[data-level="high"]').textContent.includes('Significant') && $('.ra-level-list li[data-level="high"] .ra-level-action').textContent === 'Escalate within a week.');
+  const colorIn = lrow('critical').querySelector('input[type=color]');
+  type(colorIn, '#777777'); await wait(60);
+  ok('custom level colour applied to the cells', getComputedStyle(cellEl(5, 5)).backgroundColor === 'rgb(119, 119, 119)' && stored().levels[4].color === '#777777');
+  ok('an unreadable level colour is reported', $('[data-contrast-report]').classList.contains('has-warnings') && /Severity “Critical”/.test($('[data-contrast-report]').textContent));
+  click([...lrow('critical').querySelectorAll('button')].find(b => b.textContent === 'Default')); await wait(60);
+  ok('Default restores the soft colour', stored().levels[4].color === null && !$('[data-contrast-report]').classList.contains('has-warnings'));
+  click(lp.querySelector('[data-action="add-level"]')); await wait(60);
+  const lv6 = stored().levels;
+  ok('add a more severe level (between the top threshold and 25)', lv6.length === 6 && lv6[5].min === 21 && $$('.ra-level-chip').length === 6 && cellEl(5, 5).dataset.level === lv6[5].id);
+  click(lrow(lv6[5].id).querySelector('[data-action="remove-level"]')); await wait(60);
+  ok('delete a level (Undo available)', stored().levels.length === 5 && $('.rae-toast'));
+  click(lp.querySelector('[data-action="spread-thresholds"]')); await wait(60);
+  ok('spread thresholds evenly (1 / 4 / 6 / 10 / 15 for 5 × 5)', stored().levels.map(l => l.min).join() === '1,4,6,10,15');
+  click(lrow('very-low').querySelector('[data-action="remove-level"]')); await wait(60);
+  ok('deleting the first level: the next one starts at the lowest score', stored().levels[0].id === 'low' && stored().levels[0].min === 1 && cellEl(1, 1).dataset.level === 'low');
+  await undoes(1);
+  ok('Undo restores the deleted first level', stored().levels[0].id === 'very-low');
+
+  // ---- Scales and scoring ----
+  const sp = $('[data-panel="scales"]'); sp.open = true;
+  click(seg('Score', 'Impact + likelihood')); await wait(80);
+  const sum = stored();
+  ok('sum scoring: cells show impact + likelihood (2–10)', sum.method === 'sum' && cellEl(5, 5).querySelector('.ra-cell-score').textContent === '10' && cellEl(1, 1).querySelector('.ra-cell-score').textContent === '2' && /from 2 to 10/.test(sp.querySelector('[data-score-range]').textContent));
+  ok('thresholds re-spread over the new range (2 / 4 / 6 / 7 / 8)', sum.levels.map(l => l.min).join() === '2,4,6,7,8' && cellEl(5, 5).dataset.level === 'critical' && cellEl(1, 1).dataset.level === 'very-low');
+  ok('the details formula follows (+)', /Score = impact \+ likelihood/.test($('.ra-hm-note').textContent));
+  click(seg('Score', 'Impact × likelihood')); await wait(60);
+  click(sp.querySelector('[data-action="remove-impact-level"]')); await wait(80);
+  const rem = stored();
+  ok('remove the top impact level: 4 rows; risks rated 5 move to 4', rem.impactScale.length === 4 && $$('.ra-cell').length === 20 && ['sm-data', 'sm-cyber', 'sm-safety'].every(id => risk(id).impact === 4));
+  await undoes(1);
+  ok('Undo restores the level and the ratings', stored().impactScale.length === 5 && risk('sm-data').impact === 5);
+  click(sp.querySelector('[data-action="add-likelihood-level"]')); await wait(80);
+  ok('add a likelihood level: 6 columns, highest score 30', stored().likelihoodScale.length === 6 && $$('.ra-cell').length === 30 && cellEl(5, 6).querySelector('.ra-cell-score').textContent === '30');
+  const lastLevel = sp.querySelector('[data-scale="likelihood"] [data-scale-level="6"]');
+  type(inputIn(lastLevel, 'Likelihood level 6'), 'Certain'); await wait(60);
+  ok('scale level renamed: the heatmap column follows', $$('.ra-hm-collabel .ra-hm-label')[5].textContent === 'Certain');
+  click(sp.querySelector('[data-action="remove-likelihood-level"]')); await wait(60);
+  ok('remove the top likelihood level: back to 5 columns', stored().likelihoodScale.length === 5 && $$('.ra-cell').length === 25);
+  const wording = sp.querySelector('[data-section="labels"]'); wording.open = true;
+  type(inputIn(wording, 'One risk'), 'Threat'); type(inputIn(wording, 'Several risks'), 'Threats'); type(inputIn(wording, 'Impact axis'), 'Consequence'); await wait(60);
+  ok('wording: labels follow everywhere (register, axis, add button)', $('.ra-register-title').textContent === 'Threat register' && $('.ra-hm-axis-y').textContent === 'Consequence' && $('[data-action="add-risk"]').textContent.includes('Add threat') && /13\s*threats/.test($('.ra-total').textContent));
+  type(inputIn(wording, 'One risk'), ''); await wait(30);
+  ok('an empty label is refused', stored().labels.risk === 'Threat');
+
+  // ---- Appearance ----
+  click(seg('Heatmap cells show', 'Severity')); await wait(60);
+  ok('cells can show the severity name instead of the score', $$('.ra-cell-level').length === 25 && !$('.ra-cell-score') && cellEl(5, 5).textContent.includes('Critical'));
+  click(seg('Heatmap cells show', 'Colour only')); click(seg('Risk counts in cells', 'Hide')); await wait(60);
+  ok('colour-only cells and no counts (names still in the accessible labels)', !$('.ra-cell-level') && !$('.ra-cell-score') && !$('.ra-cell-count') && cellEl(4, 4).getAttribute('aria-label').includes(`score 16, ${$(`.ra-level-chip[data-level="${cellEl(4, 4).dataset.level}"]`).textContent.replace(/\d+$/, '').trim()}.`));
+  click(seg('Layout', 'Stacked')); await wait(80);
+  ok('stacked layout on request', $('.ra').dataset.layout === 'stacked');
+  click(seg('Identifier column', 'Hide')); click(seg('Impact and likelihood columns', 'Hide')); click(seg('Descriptions in the register', 'Show')); await wait(60);
+  ok('columns and descriptions can be hidden or shown', !$('.ra-ref') && !$('[data-rating]') && $$('.ra-desc').length === stored().risks.filter(r => r.description).length && $$('.ra-desc').length >= 4);
+  click(seg('Summary', 'Hide')); click(seg('Severity levels and actions', 'Hide')); click(seg('Filters', 'Hide')); await wait(60);
+  ok('summary, severity list and filters can be hidden', !$('.ra-summary') && !$('.ra-levels') && !$('.ra-filters'));
+  click(seg('Heatmap', 'Hide')); await wait(60);
+  ok('heatmap can be hidden (register only)', !$('.ra-heatmap') && rows().length === 13);
+  const accentBefore = getComputedStyle($('.ra-kicker')).color, chipBefore = getComputedStyle(row('sm-supply').querySelector('.ra-score')).backgroundColor;
+  click(seg('Accent presets', 'Teal')); await wait(60);
+  ok('accent preset: frame accent changes, risk colours do not', getComputedStyle($('.ra-kicker')).color !== accentBefore && JSON.parse(w.localStorage.getItem(AKEY)).preset === 'teal' && getComputedStyle(row('sm-supply').querySelector('.ra-score')).backgroundColor === chipBefore && readable($('.ra-kicker')));
+  click($('[data-action="reset-appearance"]')); await wait(80);
+  ok('Reset appearance restores the defaults and keeps the content', $('.ra-heatmap') && $('.ra-summary') && $('.ra').dataset.layout === 'split' && stored().labels.risk === 'Threat');
+
+  // ---- JSON import ----
+  const dp = $('[data-panel="data"]'); dp.open = true;
+  ok('export shows the current content as JSON', JSON.parse(dp.querySelector('textarea[readonly]').value).risks.length === 13);
+  ok('invalid JSON is refused', /Not valid JSON/.test(await importData('{oops')) && stored().risks.length === 13);
+  ok('thresholds out of order are refused', /must be greater than the previous level/.test(await importData({ risks: [], levels: [{ id: 'a', label: 'A', min: 1 }, { id: 'b', label: 'B', min: 5 }, { id: 'c', label: 'C', min: 5 }] })));
+  ok('too many risks are refused', /at most 200/.test(await importData({ risks: Array.from({ length: 201 }, (_, i) => ({ id: 'r' + i, title: 'R' })) })));
+  ok('a one-level scale is refused', /between 2 and 10/.test(await importData({ risks: [], impactScale: ['Only'] })));
+  ok('a non-list risks field is refused', /risks must be a list/.test(await importData({ risks: {} })));
+  const custom = {
+    title: 'Custom framework', method: 'sum',
+    impactScale: ['Low', 'Medium', 'High', 'Extreme'], likelihoodScale: [{ label: 'Seldom' }, { label: 'Sometimes' }, { label: 'Often', description: 'Most months' }],
+    levels: [{ id: 'g', label: 'Green', min: 0, action: 'Accept' }, { id: 'a', label: 'Amber', min: 4 }, { id: 'r', label: 'Red', min: 6, color: '#f4a3a3' }],
+    labels: { risk: 'Hazard', risks: 'Hazards' },
+    risks: [
+      { id: 'h1', title: 'Label ratings', impact: 'Extreme', likelihood: 'often' },
+      { id: 'h2', title: 'Out of range', impact: 9, likelihood: 2, mitigation: 'Line one\nLine two' },
+      { id: 'h1', title: 'Duplicate id', impact: 1, likelihood: 1 },
+      { title: 'No id', impact: '2', likelihood: 3 },
+    ],
+  };
+  const msg = await importData(custom);
+  const imp = stored();
+  ok('custom framework imported (4 × 3, sum, 3 levels) with corrections listed', /Imported 4 hazards on a 4 × 3 matrix with 3 severity levels/.test(msg) && /correction/.test(msg) && imp.method === 'sum' && $$('.ra-cell').length === 12);
+  ok('ratings given as level labels are accepted (case-insensitive)', imp.risks[0].impact === 4 && imp.risks[0].likelihood === 3 && row('h1').querySelector('.ra-score strong').textContent === '7');
+  ok('a rating outside the scale is left unrated with a warning', imp.risks[1].impact === null && /not a level from 1 to 4/.test(msg));
+  ok('mitigation given as text is split into actions', JSON.stringify(imp.risks[1].mitigation) === '["Line one","Line two"]');
+  ok('duplicate and missing ids get new ids; numeric strings accepted', new Set(imp.risks.map(r => r.id)).size === 4 && imp.risks[3].impact === 2 && /duplicate id/.test(msg));
+  ok('the first threshold is set to the lowest score (2 for sum)', imp.levels[0].min === 2 && cellEl(1, 1).dataset.level === 'g' && cellEl(4, 3).dataset.level === 'r');
+  ok('custom level colour from the data is used', getComputedStyle(cellEl(4, 3)).backgroundColor === 'rgb(244, 163, 163)');
+  ok('custom labels used', $('.ra-register-title').textContent === 'Hazard register');
+  await undoes(1);
+  ok('Undo after import restores the previous content', stored().risks.length === 13 && stored().labels.risk === 'Threat');
+  const LONG = ('Considerable wording with averyveryverylongunbrokenwordthatmustwrapsafely and more ').repeat(10);
+  await importData({ title: LONG, risks: [{ id: 'long', reference: 'X-0000000000000000001', title: LONG, description: LONG, owner: LONG, category: LONG, impact: 5, likelihood: 5, mitigation: [LONG] }, ...stored().risks] });
+  ok('long text is shortened to the limits', stored().title.length === 140 && risk('long').title.length === 200 && risk('long').reference.length === 16);
+  click(row('long').querySelector('.ra-risk-btn')); await wait(60);
+  integrity('1400 edit, long text');
+  await importData({ risks: Array.from({ length: 200 }, (_, i) => ({ id: 'g' + i, reference: 'G-' + i, title: 'Generated risk ' + i, owner: 'Owner ' + (i % 7), category: 'Cat ' + (i % 5), impact: 1 + (i % 5), likelihood: 1 + ((i * 3) % 5) })) });
+  const t0 = performance.now(); click(cellEl(3, 4)); await wait(0); const dt = performance.now() - t0;
+  ok('200 risks: the heatmap counts add up; filtering is quick', $$('.ra-cell').reduce((n, c) => n + Number(c.dataset.count), 0) === 200 && dt < 1500, `${Math.round(dt)} ms`);
+  notes.push(`200-risk cell filter: ${Math.round(dt)} ms`);
+  click(cellEl(3, 4)); await wait(40);
+
+  // ---- Persistence and reset ----
+  await importData(s0);
+  type($('textarea.ra-title'), 'Persisted title'); await wait(30);
+  click(row('sm-supply').querySelector('.ra-risk-btn')); await wait(40);
+  type(form().querySelector('[data-rating-select="likelihood"]'), '5'); await wait(40);
+  await load(1400);
+  ok('after reload: edits kept', stored().title === 'Persisted title' && risk('sm-supply').likelihood === 5 && cellEl(4, 5).dataset.count === '1');
+  click($('[data-action="reset"]')); await wait(30);
+  ok('Reset asks for a second click', $('[data-action="reset"]').textContent.includes('Click again') && stored().title === 'Persisted title');
+  click($('[data-action="reset"]')); await wait(80);
+  ok('Reset restores the example', stored().title === 'Programme risk assessment' && risk('sm-supply').likelihood === 4);
+  click($('[data-action="undo"]')); await wait(60);
+  ok('Undo after Reset brings the edits back', stored().title === 'Persisted title');
+  w.localStorage.setItem(KEY, '{"version":1,"risks":[],"levels":[{"id":"a","min":1},{"id":"b","min":1}]}');
+  await load(1400);
+  ok('invalid stored data falls back to the example', rows().length === 13);
+  w.localStorage.setItem(KEY, '{corrupt');
+  await load(1400);
+  ok('corrupt stored data falls back to the example', rows().length === 13 && $$('.ra-cell').length === 25);
+
+  // ---- Responsive ----
+  await load(800);
+  ok('[800] stacked layout, table register', $('.ra').dataset.layout === 'stacked' && $('.ra').dataset.view === 'table');
+  click(row('sm-billing').querySelector('.ra-risk-btn')); await wait(60);
+  ok('[800] the details open under the selected row (form in edit mode)', $('.ra-detail-row .ra-details')?.dataset.details === 'sm-billing' && row('sm-billing').nextElementSibling.classList.contains('ra-detail-row') && form());
+  integrity('800 edit');
+  await view('Display'); await wait(40);
+  ok('[800] display: read-only details under the row', $('.ra-detail-row .ra-assess') && !form());
+  integrity('800 display');
+  await load(390);
+  await view('Display');
+  ok('[390] risk cards, compact heatmap with an axis key', $('.ra').dataset.view === 'cards' && $$('.ra-card').length === 13 && $('.ra[data-compact]') && $('.ra-hm-key') && !$('.ra-hm-label'));
+  ok('[390] each card: reference, score, title, owner, category, ratings', (() => { const c = $('.ra-card[data-risk="sm-supply"]'); return c.querySelector('.ra-ref').textContent === 'SM-01' && c.querySelector('.ra-score strong').textContent === '16' && c.querySelector('.ra-card-meta').textContent.includes('Head of Procurement') && /Impact\s*4 · Major/.test(c.querySelector('.ra-card-ratings').textContent); })());
+  click($('.ra-card[data-risk="sm-data"] .ra-risk-btn')); await wait(60);
+  ok('[390] the details open inside the selected card', $('.ra-card[data-risk="sm-data"] .ra-details') && $$('.ra-details').length === 1);
+  ok('[390] heatmap cells are tappable size (≥ 30 px)', $$('.ra-cell').every(c => c.getBoundingClientRect().width >= 30 && c.getBoundingClientRect().height >= 30));
+  integrity('390 display');
+  await view('Edit'); await wait(60);
+  integrity('390 edit');
+  click(seg('On narrow screens', 'Scrolling table')); await wait(60);
+  ok('[390] appearance can keep the scrolling table', $('.ra').dataset.view === 'table' && $('.ra-scroll').scrollWidth > $('.ra-scroll').clientWidth);
+  integrity('390 table');
+  w.localStorage.removeItem(AKEY);
+
+  // ---- Gallery ----
+  ok('gallery nav has seven components, this one current (07)', $$('.gl-nav-link').length === 7 && $('.gl-nav-link[aria-current=page]').textContent.includes('Risk Assessment Matrix') && $('.gl-nav-link[aria-current=page] .gl-nav-no').textContent === '07');
+  ok('no console errors', errors.length === 0, JSON.stringify(errors.slice(0, 3)));
+}
+
+run().then(() => {
+  const passed = R.filter(r => r.startsWith('PASS')).length;
+  document.getElementById('out').textContent = `SUMMARY ${passed}/${R.length} passed\n` + R.filter(r => r.startsWith('FAIL')).join('\n') + '\n---\n' + R.join('\n') + '\n' + notes.join('\n');
+}).catch(e => { document.getElementById('out').textContent = 'CRASH ' + e.stack + '\n' + R.join('\n'); });
+</script></body></html>

@@ -343,7 +343,7 @@ async function run() {
   ok('…and Undo can bring the previous content back', $$('.vcc-stage').length === 6);
 
   // ---- Gallery ----
-  ok('gallery nav has the six components, this one current', $$('.gl-nav-link').length === 6 && $('.gl-nav-link[aria-current=page]').textContent.includes('Value Chain'));
+  ok('gallery nav has the seven components, this one current', $$('.gl-nav-link').length === 7 && $('.gl-nav-link[aria-current=page]').textContent.includes('Value Chain'));
   ok('no console errors', errors.length === 0, JSON.stringify(errors.slice(0, 3)));
 }
 

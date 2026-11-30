@@ -3,11 +3,13 @@ import { EcosystemMapEditor } from "@agile-infographics/ecosystem-map";
 import { DEFAULT_METHODOLOGY, MethodologyFlowEditor } from "@agile-infographics/methodology-flow";
 import { ProcessArchitectureEditor } from "@agile-infographics/process-architecture";
 import { ResponsibilityMatrixEditor } from "@agile-infographics/responsibility-matrix";
+import { RiskAssessmentMatrixEditor } from "@agile-infographics/risk-assessment-matrix";
 import { DEFAULT_TOM, TomWheelEditor, paletteToWheelTheme, useThemeColor } from "@agile-infographics/tom-wheel";
 import { ValueChainCapabilitiesEditor } from "@agile-infographics/value-chain-capabilities";
 import { ECOSYSTEM_EXAMPLES } from "./ecosystem-examples";
 import { PROCESS_EXAMPLE } from "./process-examples";
 import { RACI_EXAMPLE } from "./raci-examples";
+import { RISK_EXAMPLE } from "./risk-examples";
 import { VALUE_CHAIN_EXAMPLE } from "./value-chain-examples";
 import "./gallery.css";
 
@@ -25,6 +27,8 @@ const PROCESS_KEY = "agile-infographics.process-architecture.v1";
 const VALUE_CHAIN_KEY = "agile-infographics.value-chain-capabilities.v1";
 /** Local Storage key for the Responsibility Matrix example (appearance: `${key}.appearance`). */
 const RACI_KEY = "agile-infographics.responsibility-matrix.v1";
+/** Local Storage key for the Risk Assessment Matrix example (appearance: `${key}.appearance`). */
+const RISK_KEY = "agile-infographics.risk-assessment-matrix.v1";
 
 /** The library's components. Each has its own page: #/<slug>. */
 const COMPONENTS = [
@@ -34,6 +38,7 @@ const COMPONENTS = [
   { slug: "process-architecture", label: "Process Architecture", asset: "04" },
   { slug: "value-chain-capabilities", label: "Value Chain & Capabilities", asset: "05" },
   { slug: "responsibility-matrix", label: "Responsibility Matrix", asset: "06" },
+  { slug: "risk-assessment-matrix", label: "Risk Assessment Matrix", asset: "07" },
 ] as const;
 type Slug = (typeof COMPONENTS)[number]["slug"];
 
@@ -112,6 +117,8 @@ export function Gallery() {
           <ValueChainPage />
         ) : slug === "responsibility-matrix" ? (
           <RaciPage />
+        ) : slug === "risk-assessment-matrix" ? (
+          <RiskPage />
         ) : (
           <TomPage />
         )}
@@ -347,6 +354,51 @@ function RaciPage() {
 }
 
 const RACI_APPEARANCE = { showChecks: true } as const;
+
+/** The Risk Assessment Matrix page: the smart-metering example, editable or in display mode. */
+function RiskPage() {
+  const [view, setView] = useState<"edit" | "display">("edit");
+  return (
+    <>
+      <section className="gl-intro">
+        <p className="gl-kicker">Asset 07</p>
+        <h1 className="gl-title">Risk Assessment Matrix</h1>
+        <p className="gl-lede">
+          A risk register with an impact × likelihood heatmap and the details of each risk. Scales, scoring, severity
+          thresholds, colours and wording are all configurable, for any project or industry.
+        </p>
+      </section>
+      <div className="gl-switcher">
+        <p className="gl-example-desc">Sample data: a fictional water utility's smart-metering programme.</p>
+        <div className="gl-view" role="group" aria-label="Mode">
+          <button type="button" aria-pressed={view === "edit"} onClick={() => setView("edit")}>
+            Edit
+          </button>
+          <button type="button" aria-pressed={view === "display"} onClick={() => setView("display")}>
+            Display
+          </button>
+        </div>
+      </div>
+      <RiskAssessmentMatrixEditor defaultData={RISK_EXAMPLE} storageKey={RISK_KEY} readOnly={view === "display"} />
+      <ul className="gl-tips" aria-label="How to interact">
+        <li>
+          <kbd>Click</kbd> a heatmap cell or a severity to filter the register; <kbd>Click</kbd> a risk to see its details
+        </li>
+        {view === "edit" ? (
+          <>
+            <li>Edit the selected risk in its details: ratings re-score it immediately</li>
+            <li>Hover a risk to <kbd>move</kbd>, <kbd>add</kbd> or <kbd>delete</kbd> it; scales and thresholds are under the matrix; <kbd>Undo</kbd> reverts any change</li>
+          </>
+        ) : (
+          <>
+            <li><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> move between heatmap cells, <kbd>Esc</kbd> closes the details</li>
+            <li>On a phone, each risk becomes a card with its details below it</li>
+          </>
+        )}
+      </ul>
+    </>
+  );
+}
 
 /** The TOM wheel page (unchanged content). */
 function TomPage() {
