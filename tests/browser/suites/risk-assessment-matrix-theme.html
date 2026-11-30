@@ -1,0 +1,163 @@
+<!doctype html><html><body style="margin:0;background:#fff">
+<iframe id="f" style="border:0;width:1400px;height:900px"></iframe>
+<pre id="out" style="font:13px monospace;white-space:pre-wrap">waiting</pre>
+<script>
+// Risk Assessment Matrix theme: light default, accent presets with contrast, frame colour
+// overrides, severity colours (defaults by position, custom, readable text), typography and
+// spacing, other matrix sizes, persistence of the appearance.
+const KEY = 'agile-infographics.risk-assessment-matrix.v1', AKEY = KEY + '.appearance';
+const f = document.getElementById('f'); const R = []; const errors = [];
+const ok = (n, c, extra = '') => R.push((c ? 'PASS ' : 'FAIL ') + n + (c ? '' : '  ' + extra));
+const wait = ms => new Promise(r => setTimeout(r, ms));
+let d, w;
+function load(width = 1400) {
+  f.style.width = width + 'px';
+  return new Promise(res => {
+    f.onload = async () => {
+      d = f.contentDocument; w = f.contentWindow;
+      w.addEventListener('error', e => errors.push(String(e.message)));
+      const ce = w.console.error; w.console.error = (...a) => { errors.push(a.join(' ')); ce.apply(w.console, a); };
+      for (let i = 0; i < 60 && !d.querySelector('.ra'); i++) await wait(100);
+      const st = d.createElement('style'); st.textContent = '*{transition:none!important;animation:none!important}'; d.head.appendChild(st);
+      await wait(250); res();
+    };
+    f.src = '/index.html?' + Math.random() + '#/risk-assessment-matrix';
+  });
+}
+const $ = s => d.querySelector(s), $$ = s => [...d.querySelectorAll(s)];
+function type(el, text) {
+  el.focus();
+  const proto = el.tagName === 'TEXTAREA' ? w.HTMLTextAreaElement.prototype : el.tagName === 'SELECT' ? w.HTMLSelectElement.prototype : w.HTMLInputElement.prototype;
+  Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, text);
+  el.dispatchEvent(new w.Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+}
+const click = el => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+const seg = (label, text) => [...d.querySelectorAll(`[role="group"][aria-label="${label}"] button`)].find(b => b.textContent.trim() === text);
+const view = async name => { click($$('.gl-view button').find(b => b.textContent.trim() === name)); await wait(200); };
+const rgb = s => { const v = s.replace(/^color\(srgb/, '').match(/[\d.]+/g).map(Number).slice(0, 3); return s.startsWith('color(srgb') ? v.map(x => x * 255) : v; };
+const lum = c => { const [r, g, b] = rgb(c).map(x => { x /= 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+const bgOf = el => { let e = el; while (e) { const c = getComputedStyle(e).backgroundColor; if (c && c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') return c; e = e.parentElement; } return 'rgb(255, 255, 255)'; };
+const ratio = el => cr(getComputedStyle(el).color, bgOf(el));
+const cssVar = name => getComputedStyle($('.ra')).getPropertyValue(name).trim();
+const geometry = () => [$('.ra-heatmap'), $('.ra-scroll'), $('.ra-cell[data-cell="3:3"]')].map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)].join(); }).join('|');
+async function importData(obj) {
+  const p = $('[data-panel="data"]'); p.open = true;
+  type(p.querySelector('textarea:not([readonly])'), JSON.stringify(obj)); await wait(30);
+  click($('[data-action="import"]')); await wait(250);
+  return p.querySelector('.rae-report').textContent;
+}
+/** Every text pair that matters, as [name, ratio]. */
+function pairs() {
+  const row = $('.ra-row');
+  row.classList.add('is-selected');
+  const out = [
+    ['title', ratio($('.ra-title'))], ['subtitle', ratio($('.ra-subtitle'))], ['kicker', ratio($('.ra-kicker'))],
+    ['risk title', ratio($('.ra-risk-btn'))], ['meta', ratio($('.ra-meta-line'))], ['header', ratio($('.ra-table thead th'))],
+    ['axis label', ratio($('.ra-hm-rowlabel'))], ['level action', ratio($('.ra-level-action'))], ['status', ratio($('.ra-status'))],
+    ['selected row', ratio(row.querySelector('.ra-risk-btn'))],
+    ...$$('.ra-cell').slice(0, 25).map(c => ['cell ' + c.dataset.cell, cr(getComputedStyle(c).color, getComputedStyle(c).backgroundColor)]),
+    ...$$('.ra-score').map((c, i) => ['chip ' + i, cr(getComputedStyle(c).color, getComputedStyle(c).backgroundColor)]),
+  ];
+  row.classList.remove('is-selected');
+  return out;
+}
+const failing = () => pairs().filter(([, r]) => r < 4.5).map(([n, r]) => `${n}:${r.toFixed(2)}`);
+
+async function run() {
+  localStorage.removeItem(KEY); localStorage.removeItem(AKEY);
+  await load(1400);
+
+  // ---- Default ----
+  ok('default: white page, very light panels, dark text', lum(getComputedStyle($('.ra')).backgroundColor) > 0.97 && lum(getComputedStyle($('.ra-summary')).backgroundColor) > 0.9 && lum(getComputedStyle($('.ra-title')).color) < 0.05);
+  ok('default: every text pair and risk colour ≥ 4.5:1', failing().length === 0, JSON.stringify(failing().slice(0, 4)));
+  ok('default: the editor’s contrast report agrees', /All text and risk colours meet/.test($('[data-contrast-report]').textContent));
+  ok('soft risk colours: light fills with dark text', $$('.ra-cell').every(c => lum(getComputedStyle(c).backgroundColor) > 0.45 && lum(getComputedStyle(c).color) < 0.05));
+  ok('subtle borders and a restrained shadow on the frame', getComputedStyle($('.ra')).borderTopWidth === '1px' && /rgba\(16, 24, 40, 0\.0\d\)/.test(getComputedStyle($('.ra')).boxShadow));
+
+  // ---- Presets ----
+  const geo0 = geometry();
+  const cells0 = $$('.ra-cell').map(c => getComputedStyle(c).backgroundColor).join();
+  const presets = $$('[aria-label="Accent presets"] button');
+  ok('nine accent presets', presets.length === 9);
+  const bad = [];
+  const accents = new Set();
+  for (const p of presets) {
+    click(p); await wait(60);
+    const fl = failing(); if (fl.length) bad.push(p.textContent.trim() + ' ' + fl.slice(0, 2).join(' '));
+    if (!/All text and risk colours meet/.test($('[data-contrast-report]').textContent)) bad.push(p.textContent.trim() + ' report');
+    if (geometry() !== geo0) bad.push(p.textContent.trim() + ' geometry');
+    if ($$('.ra-cell').map(c => getComputedStyle(c).backgroundColor).join() !== cells0) bad.push(p.textContent.trim() + ' risk colours changed');
+    accents.add(getComputedStyle($('.ra-kicker')).color);
+  }
+  ok('every preset: all text ≥ 4.5:1, report agrees, layout and risk colours unchanged', bad.length === 0, JSON.stringify(bad.slice(0, 4)));
+  ok('presets give distinct accents', accents.size === 9);
+  click(presets[0]); await wait(40);
+  const hex = $('[data-panel="appearance"] input[type="text"]');
+  type(hex, '#e8c547'); await wait(60);
+  ok('a light custom accent is darkened until readable', failing().length === 0 && ratio($('.ra-kicker')) >= 4.5 && JSON.parse(w.localStorage.getItem(AKEY)).base === '#e8c547');
+  type(hex, '#zzz'); await wait(40);
+  ok('an invalid HEX is ignored', JSON.parse(w.localStorage.getItem(AKEY)).base === '#e8c547');
+
+  // ---- Overrides ----
+  const ov = $('[data-section="colours"]'); ov.open = true;
+  const ovIn = k => ov.querySelector(`[data-override="${k}"] input[type="color"]`);
+  type(ovIn('background'), '#f4f1ea'); await wait(60);
+  ok('background override (warm paper): text re-checked, still readable', getComputedStyle($('.ra')).backgroundColor === 'rgb(244, 241, 234)' && failing().length === 0, JSON.stringify(failing().slice(0, 4)));
+  type(ovIn('background'), '#1e293b'); await wait(60);
+  ok('even a dark background override keeps every text readable', failing().length === 0, JSON.stringify(failing().slice(0, 4)));
+  ok('the overridden colour is marked and counted', ov.querySelector('[data-override="background"]').classList.contains('is-custom') && /1 customised/.test(ov.querySelector('summary').textContent));
+  click(ov.querySelector('[data-override="background"] button')); await wait(40);
+  type(ovIn('accent'), '#0f766e'); type(ovIn('heading'), '#7a1f5c'); await wait(60);
+  ok('accent and heading overrides applied', getComputedStyle($('.ra-title')).color === 'rgb(122, 31, 92)' && failing().length === 0);
+  type(ovIn('heading'), '#f0f0f0'); await wait(60);
+  ok('an unreadable heading override falls back to a readable colour', ratio($('.ra-title')) >= 4.5);
+  click($('[data-action="reset-appearance"]')); await wait(60);
+  ok('Reset appearance clears overrides and keeps the content', !$('.rae-badge') && $$('.ra-row').length === 13);
+
+  // ---- Severity colours ----
+  const lp = $('[data-panel="levels"]'); lp.open = true;
+  type(lp.querySelector('[data-level-row="critical"] input[type="color"]'), '#b91c1c'); await wait(60);
+  const crit = $('.ra-cell[data-level="critical"]');
+  ok('a strong custom colour gets white text (readable)', getComputedStyle(crit).color === 'rgb(255, 255, 255)' && cr(getComputedStyle(crit).color, getComputedStyle(crit).backgroundColor) >= 4.5);
+  type(lp.querySelector('[data-level-row="critical"] input[type="color"]'), '#808080'); await wait(60);
+  ok('a mid-grey colour that no text can read on is reported', /Severity “Critical”/.test($('[data-contrast-report]').textContent));
+  click([...lp.querySelectorAll('[data-level-row="critical"] button')].find(b => b.textContent === 'Default')); await wait(40);
+  for (let i = 0; i < 2; i++) { click(lp.querySelector('[data-action="add-level"]')); await wait(50); }
+  const seven = $$('.ra-level-chip').map(b => getComputedStyle(b.querySelector('.ra-swatch')).backgroundColor);
+  ok('seven levels: default colours interpolated, all distinct, all readable', seven.length === 7 && new Set(seven).size === 7 && failing().length === 0);
+  const theme0 = await importData({ risks: [{ id: 'a', title: 'A', impact: 1, likelihood: 1 }, { id: 'b', title: 'B', impact: 2, likelihood: 2 }], impactScale: ['Low', 'High'], likelihoodScale: ['Low', 'High'], levels: [{ id: 'ok', label: 'Acceptable', min: 1 }, { id: 'no', label: 'Unacceptable', min: 3 }] });
+  const c11 = rgb(getComputedStyle($('.ra-cell[data-cell="1:1"]')).backgroundColor), c22 = rgb(getComputedStyle($('.ra-cell[data-cell="2:2"]')).backgroundColor);
+  ok('two levels on a 2 × 2 matrix: green and red ends', /Imported 2 risks/.test(theme0) && c11[1] > c11[0] && c22[0] > c22[1] && $$('.ra-cell').length === 4);
+
+  // ---- Sizes ----
+  const big = { impactScale: Array.from({ length: 10 }, (_, i) => 'Impact level ' + (i + 1)), likelihoodScale: Array.from({ length: 10 }, (_, i) => 'Likelihood level ' + (i + 1)), risks: Array.from({ length: 30 }, (_, i) => ({ id: 'x' + i, title: 'Risk ' + i, impact: 1 + (i % 10), likelihood: 1 + ((i * 7) % 10) })) };
+  await importData(big);
+  ok('10 × 10 matrix: 100 cells, scores 1–100, thresholds spread', $$('.ra-cell').length === 100 && $('.ra-cell[data-cell="10:10"] .ra-cell-score').textContent === '100' && new Set($$('.ra-cell').map(c => c.dataset.level)).size === 5);
+  ok('10 × 10: every cell readable', $$('.ra-cell').every(c => cr(getComputedStyle(c).color, getComputedStyle(c).backgroundColor) >= 4.5));
+  ok('10 × 10: the heatmap fits its panel', $('.ra-hm').scrollWidth <= $('.ra-hm').clientWidth + 1 && document.documentElement && d.documentElement.scrollWidth <= d.documentElement.clientWidth + 1);
+  await load(390);
+  ok('[390] 10 × 10 still fits the phone screen', d.documentElement.scrollWidth <= d.documentElement.clientWidth + 1 && $('.ra-hm').scrollWidth <= $('.ra-hm').clientWidth + 1);
+  await load(1400);
+
+  // ---- Typography and spacing ----
+  const fs0 = parseFloat(getComputedStyle($('.ra')).fontSize), pad0 = parseFloat(getComputedStyle($('.ra-row th')).paddingTop);
+  click(seg('Text size', 'XL')); await wait(60);
+  ok('text size XL enlarges the whole matrix', parseFloat(getComputedStyle($('.ra')).fontSize) > fs0 * 1.15);
+  click(seg('Text size', 'M')); click(seg('Spacing', 'Compact')); await wait(60);
+  ok('compact spacing tightens the rows', parseFloat(getComputedStyle($('.ra-row th')).paddingTop) < pad0);
+  click(seg('Heading weight', 'Heavy')); await wait(40);
+  ok('heading weight', getComputedStyle($('.ra-title')).fontWeight === '800');
+  await load(1400);
+  ok('appearance persists after reload', getComputedStyle($('.ra-title')).fontWeight === '800' && $('.ra').dataset.density === 'compact');
+  await view('Display');
+  ok('display mode uses the stored appearance', $('.ra').style.getPropertyValue('--ra-title-weight') === '800' && $('.ra').dataset.density === 'compact' && !$('.rae-toolbar'));
+  w.localStorage.removeItem(AKEY); w.localStorage.removeItem(KEY);
+  ok('no console errors', errors.length === 0, JSON.stringify(errors.slice(0, 3)));
+}
+
+run().then(() => {
+  const passed = R.filter(r => r.startsWith('PASS')).length;
+  document.getElementById('out').textContent = `SUMMARY ${passed}/${R.length} passed\n` + R.filter(r => r.startsWith('FAIL')).join('\n') + '\n---\n' + R.join('\n');
+}).catch(e => { document.getElementById('out').textContent = 'CRASH ' + e.stack + '\n' + R.join('\n'); });
+</script></body></html>

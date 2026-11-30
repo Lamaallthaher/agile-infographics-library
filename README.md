@@ -13,6 +13,7 @@ bundles the others or the development gallery.
 | 04 | **Process Architecture Map** | [`@agile-infographics/process-architecture`](packages/process-architecture/README.md) | A four-level process hierarchy: value chains (L0), process groups (L1), processes (L2) and activities (L3), with drill-down navigation. |
 | 05 | **Value Chain & Capabilities** | [`@agile-infographics/value-chain-capabilities`](packages/value-chain-capabilities/README.md) | Value-chain stages (1–12) as connected chevrons, with the capabilities each stage requires (0–24) in aligned columns. Horizontal and Vertical layouts, switched with two buttons beside the infographic. |
 | 06 | **Responsibility Matrix (RACI)** | [`@agile-infographics/responsibility-matrix`](packages/responsibility-matrix/README.md) | Who is responsible, accountable, consulted and informed for each activity: roles (1–20) as columns, activities grouped by process as rows, configurable codes. Role and process filters, search, assignment checks, and activity cards on phones. |
+| 07 | **Risk Assessment Matrix** | [`@agile-infographics/risk-assessment-matrix`](packages/risk-assessment-matrix/README.md) | A risk register with an impact × likelihood heatmap, the details of each risk and a summary by severity. Configurable scales (2–10 levels), scoring, severity thresholds, colours and wording; selecting a heatmap cell filters the register. |
 | — | Shared building blocks | [`@agile-infographics/core`](packages/core/README.md) | Theme generator, contrast helpers, icon registry, inline-editing primitives, storage helpers. Installed automatically with any component, which re-exports what clients need. |
 
 Every component shares the same principles:
@@ -49,6 +50,7 @@ npm run dev      # → http://localhost:5173
 | http://localhost:5173/#/process-architecture | 04 · Process Architecture Map |
 | http://localhost:5173/#/value-chain-capabilities | 05 · Value Chain & Capabilities |
 | http://localhost:5173/#/responsibility-matrix | 06 · Responsibility Matrix (RACI) |
+| http://localhost:5173/#/risk-assessment-matrix | 07 · Risk Assessment Matrix |
 
 | Command | What it does |
 |---|---|
@@ -107,10 +109,15 @@ agile-infographics-library/
 │   │       ├── renderer/            # stage/capability data model + validation, theme, ValueChainCapabilities (both layouts)
 │   │       ├── editor/              # state hook with Undo, editor, inspectors, appearance and data panels
 │   │       └── index.ts             # public entry
-│   └── responsibility-matrix/       # @agile-infographics/responsibility-matrix: component 06
+│   ├── responsibility-matrix/       # @agile-infographics/responsibility-matrix: component 06
+│   │   └── src/
+│   │       ├── renderer/            # RACI data model + validation, filters, checks, theme, ResponsibilityMatrix (table + cards)
+│   │       ├── editor/              # state hook with Undo, editor, code menu, inspectors, codes, appearance and data panels
+│   │       └── index.ts             # public entry
+│   └── risk-assessment-matrix/      # @agile-infographics/risk-assessment-matrix: component 07
 │       └── src/
-│           ├── renderer/            # RACI data model + validation, filters, checks, theme, ResponsibilityMatrix (table + cards)
-│           ├── editor/              # state hook with Undo, editor, code menu, inspectors, codes, appearance and data panels
+│           ├── renderer/            # risk data model, scoring + validation, filters, theme, RiskAssessmentMatrix (heatmap, register, details)
+│           ├── editor/              # state hook with Undo, editor, risk form, levels, scales, appearance and data panels
 │           └── index.ts             # public entry
 └── apps/
     └── gallery/                     # private development gallery (never published)
@@ -167,6 +174,7 @@ import { MethodologyFlowEditor, DEFAULT_METHODOLOGY } from "@agile-infographics/
   [process-architecture](packages/process-architecture/README.md),
   [value-chain-capabilities](packages/value-chain-capabilities/README.md),
   [responsibility-matrix](packages/responsibility-matrix/README.md),
+  [risk-assessment-matrix](packages/risk-assessment-matrix/README.md),
   [core](packages/core/README.md).
 
 ### Distribution
@@ -578,6 +586,54 @@ full data model, props and appearance options.
 
 ---
 
+## Component 07 — Risk Assessment Matrix
+
+A risk register, an impact × likelihood heatmap and the details of the
+selected risk, with a concise summary by severity. A light, report-style look
+with soft risk colours (green → red).
+
+- **Content:**
+  - Up to 200 risks: identifier, title, description, category, owner, impact
+    and likelihood ratings, and mitigation actions. A risk may be left unrated.
+  - **Scales:** impact and likelihood with 2–10 levels each (default 5 × 5),
+    each level with a label and an optional meaning.
+  - **Scoring:** impact × likelihood (default) or impact + likelihood.
+  - **Severity levels:** 2–7 score bands (default Very low, Low, Medium, High,
+    Critical), each with a starting score, a required action and an optional
+    colour. All column and field names can be renamed.
+- **Reading the matrix:**
+  - Select a heatmap cell to filter the register to its risks; select a risk
+    to see its assessment, required action, owner and mitigation, and its cell
+    is highlighted.
+  - Filter by severity (summary chips), category, owner and minimum score;
+    search; sort by identifier, title, ratings or score. The heatmap counts
+    follow the filters.
+  - Side by side (heatmap and details beside the register) when wide, one
+    column on tablets, risk cards with their details on phones; print-ready.
+- **Editing:** `RiskAssessmentMatrixEditor`: a form in the details of the
+  selected risk (ratings re-score immediately), add / insert / move / delete
+  risks, severity levels and thresholds ("Spread evenly"), scales and scoring
+  method, wording, Appearance panel, JSON import / export, Undo (button or
+  <kbd>Ctrl</kbd> + <kbd>Z</kbd>) and a `readOnly` mode.
+- **Gallery:** a fictional water utility's smart-metering programme: 13 risks
+  covering every severity level, with an Edit / Display toggle.
+
+```tsx
+import { RiskAssessmentMatrixEditor, RiskAssessmentMatrix } from "@agile-infographics/risk-assessment-matrix";
+
+<RiskAssessmentMatrixEditor defaultData={myRisks} storageKey="project-f.risks" />
+<RiskAssessmentMatrix data={myRisks} appearance={{ layout: "stacked" }} />
+```
+
+**Storage** (gallery):
+- content: `agile-infographics.risk-assessment-matrix.v1`
+- appearance: `agile-infographics.risk-assessment-matrix.v1.appearance`
+
+See the [package README](packages/risk-assessment-matrix/README.md) for the
+full data model, scoring helpers, props and appearance options.
+
+---
+
 ## Smart theme customisation (shared)
 
 `packages/core/src/theme/` turns one base colour into a complete, semantic
@@ -600,9 +656,11 @@ palette that any component can map onto its own CSS variables.
    `paletteToWheelTheme()` (component 01), `paletteToMethodologyTheme()`
    (component 02), `paletteToEcosystemTheme()` (component 03),
    `paletteToProcessTheme()` (component 04), `paletteToValueChainTheme()`
-   (component 05) and `paletteToMatrixTheme()` (component 06); the last four
-   add a secondary colour and dark or light schemes. Components contain no
-   theme colours.
+   (component 05), `paletteToMatrixTheme()` (component 06) and
+   `paletteToRiskTheme()` (component 07). Components 03–06 add a secondary
+   colour and dark or light schemes; component 07 is light by design, and its
+   risk colours come from its severity levels. Components contain no theme
+   colours.
 
 ### Methodology Flow appearance
 
@@ -714,6 +772,12 @@ palette that any component can map onto its own CSS variables.
   - On phones the editor keeps the (sideways-scrolling) table; display mode
     switches to activity cards.
   - Process groups cannot be collapsed; use the section filter or search.
+- Risk Assessment Matrix:
+  - Up to 200 risks, 10 × 10 scales and 7 severity levels.
+  - One rating per risk (no separate inherent and residual ratings, no history).
+  - Severity is set by score thresholds; a level cannot be assigned to an
+    individual cell.
+  - Light theme only (a dark background can be set as an override).
 - Some manual colour overrides can reduce contrast. They are flagged in the
   Appearance panel, not blocked.
 - The browser test suites (`npm test`) run locally and need an installed
